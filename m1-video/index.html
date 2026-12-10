@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bên trong chip M1 — từ con chip đến bóng bán dẫn</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; font-family: "Be Vietnam Pro", system-ui, sans-serif; }
+  #wrap { position: relative; width: min(100vw, 56.25vh); aspect-ratio: 9 / 16; }
+  #c { width: 100%; height: 100%; display: block; cursor: pointer; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #67e8f9; opacity: .7; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #fff8; font-size: 12px; pointer-events: none; transition: opacity .6s; }
+  body.render { display: block; overflow: hidden; }
+  body.render #wrap { width: 1080px; height: 1920px; aspect-ratio: auto; }
+  body.render #bar, body.render #hint { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <div id="bar"></div>
+  <div id="hint">Chạm: dừng/chạy · ←/→: tua 1 giây · R: xem lại</div>
+</div>
+<script src="m1.js"></script>
+</body>
+</html>
