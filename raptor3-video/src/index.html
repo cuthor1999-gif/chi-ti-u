@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raptor 3 – mô phỏng (9:16, 25s)</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/be-vietnam-pro/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/be-vietnam-pro/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/be-vietnam-pro/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/be-vietnam-pro/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/be-vietnam-pro/900.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/barlow-condensed/800.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/500.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/700.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; height: 100vh; width: auto; margin: 0 auto; }
+  body.render canvas { width: 1080px; height: 1920px; }
+  #hud { position: fixed; left: 8px; bottom: 8px; color: #8af; font: 12px monospace; }
+  body.render #hud { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="hud">space: play/pause · ←/→: tua</div>
+<script src="scene.js"></script>
+</body>
+</html>

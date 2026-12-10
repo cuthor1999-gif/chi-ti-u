@@ -1,0 +1,20 @@
+{
+  "name": "raptor3-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video doc 9:16, 25s mo phong dong co Raptor 3 (canvas -> frames -> ffmpeg)",
+  "type": "module",
+  "scripts": {
+    "audio": "python3 audio.py",
+    "render": "node render.mjs",
+    "stills": "node render.mjs --stills 0.4,2.4,3.4,5.2,8.5,12.5,15.4,16.8,20.5,23.2"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.2.0",
+    "@fontsource/be-vietnam-pro": "^5.2.0",
+    "@fontsource/jetbrains-mono": "^5.2.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
