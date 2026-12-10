@@ -8,7 +8,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$HERE/build}"
 RES="${RES:-720x1280}"
-SPP="${SPP:-10}"
+SPP="${SPP:-8}"
+export VSTEP="${VSTEP:-2}"             # buoc khoi khi x2: nhanh hon ~25% o canh can, hinh nhu nhau
 JOBS="${JOBS:-2}"                      # so tien trinh Blender chay song song (moi tien trinh dung NPROC/JOBS luong)
 FR="$WORK/frames_${RES}_${SPP}"
 mkdir -p "$FR"
