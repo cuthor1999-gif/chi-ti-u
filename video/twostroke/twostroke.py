@@ -1059,10 +1059,13 @@ def build_gas(M):
     edges = np.linspace(0.0, 1.0, NSEG + 1)
     ex_s = [-0.05, 0.0]
     for k in range(NSEG):
-        idx = np.where((s >= edges[k] - 1e-9) & (s <= edges[k + 1] + 1e-9))[0]
-        C = np.stack([P[idx, 0], np.zeros(len(idx)), P[idx, 1]], 1)
-        Nv = np.stack([-T[idx, 1], np.zeros(len(idx)), T[idx, 0]], 1)
-        V, F = half_tube_data(C, Nv, pipe_r(s[idx]) - 0.007)
+        ss = np.linspace(edges[k], edges[k + 1], 10)      # bien chung chinh xac giua cac doan: khong ho, khong chong
+        tx, tz = np.interp(ss, s, T[:, 0]), np.interp(ss, s, T[:, 1])
+        tl = np.hypot(tx, tz)
+        tx, tz = tx / tl, tz / tl
+        C = np.stack([np.interp(ss, s, P[:, 0]), np.zeros(len(ss)), np.interp(ss, s, P[:, 1])], 1)
+        Nv = np.stack([-tz, np.zeros(len(ss)), tx], 1)
+        V, F = half_tube_data(C, Nv, pipe_r(ss) - 0.007)
         ex.append(mk(f"gas_ex{k}", V, F, [M['gas']], None, None))
         ex_s.append(0.5 * (edges[k] + edges[k + 1]))
     G['ex'], G['ex_s'] = ex, ex_s
