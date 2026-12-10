@@ -95,8 +95,9 @@ const SFX = (V.SFX = {
 });
 V.makeBus = ac => {
   const comp = ac.createDynamicsCompressor();
-  comp.threshold.value = -18; comp.ratio.value = 4; comp.connect(ac.destination);
-  const g = ac.createGain(); g.gain.value = 0.9; g.connect(comp);
+  comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
+  comp.connect(ac.destination);
+  const g = ac.createGain(); g.gain.value = 3.2; g.connect(comp);
   return g;
 };
 V.schedule = (ac, bus, cues, fromT, rate, at) => {

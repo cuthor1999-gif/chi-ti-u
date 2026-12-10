@@ -4,6 +4,7 @@
 //   node render.mjs                         → thu-doc-256-lo.mp4 (lọ độc số 178)
 //   node render.mjs --p 42 --out lo-42.mp4  → chọn lọ độc khác
 //   node render.mjs --preview 3,30,120      → chỉ lưu vài khung hình PNG để xem nhanh
+//   node render.mjs --audio am-thanh.wav    → chỉ xuất phần âm thanh
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -62,6 +63,11 @@ try {
       fs.writeFileSync(path.join(dir, `t${String(t).replace('.', '_')}.png`), png(await first.evaluate(t => window.__video.frame(t), t)));
     }
     console.log('Đã lưu khung hình xem thử vào', dir);
+    await done(0);
+  }
+  if (args.audio) {
+    fs.writeFileSync(path.resolve(String(args.audio)), Buffer.from(await first.evaluate(() => window.__video.wav()), 'base64'));
+    console.log('Đã lưu âm thanh vào', path.resolve(String(args.audio)));
     await done(0);
   }
   const total = await first.evaluate(() => window.__video.total);
