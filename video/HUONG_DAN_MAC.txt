@@ -1,0 +1,22 @@
+RENDER VIDEO 3D ĐỘNG CƠ A380 TRÊN MACBOOK (dùng GPU của chip Apple)
+
+1) Cài Blender (miễn phí): https://www.blender.org/download/
+   Kéo Blender vào thư mục Applications, mở 1 lần rồi tắt (để macOS cho phép chạy).
+
+2) Giải nén file zip này, ví dụ vào thư mục Downloads.
+
+3) Mở Terminal, gõ:
+      cd ~/Downloads/a380_3d_mac
+      bash render_mac.sh
+
+   - Lần đầu Blender mất vài phút để biên dịch cho GPU.
+   - Mỗi khung in ra thời gian và số phút còn lại. Lúc đầu con số này cao vì 5 giây đầu
+     (cận cảnh quạt) nặng nhất, sau đó sẽ giảm.
+   - Xong sẽ có a380_engine_3d.mp4 (1080x1920, 25 giây, có nhạc); Finder tự mở chỗ chứa file.
+
+Tuỳ chọn:
+   - Máy chạy chậm (ví dụ M1/M2 bản thường): bấm Ctrl+C rồi chạy bản nhẹ hơn:
+        RES=720x1280 SPP=8 bash render_mac.sh
+   - Muốn đẹp hơn (máy mạnh, ví dụ M3/M4 Pro/Max):
+        SPP=24 bash render_mac.sh
+   - Dừng giữa chừng rồi chạy lại cùng lệnh: tự render tiếp các khung còn thiếu.

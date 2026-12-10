@@ -235,7 +235,8 @@ st *= (smooth(0, 0.8, t) * (1 - smooth(23.6, 25.0, t)))[:, None]
 st = np.tanh(st / np.abs(st).max() * 1.4)
 st = st / np.abs(st).max() * 0.89
 
-out = sys.argv[1] if len(sys.argv) > 1 else "music_v2.wav"
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+out = argv[0] if argv else "music_v2.wav"
 with wave.open(out, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)

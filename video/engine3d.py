@@ -1017,6 +1017,38 @@ def setup_render(args):
     sc.frame_start, sc.frame_end = 0, NF - 1
 
 
+def setup_device(kind):
+    """Cycles tren GPU neu co: Metal (Mac Apple Silicon), OptiX/CUDA (NVIDIA), HIP (AMD), oneAPI (Intel)."""
+    sc = bpy.context.scene
+    cy = sc.cycles
+    cy.device = 'CPU'
+    if kind == 'cpu':
+        return 'CPU'
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+    except Exception:
+        return 'CPU'
+    order = ['METAL', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI'] if kind == 'auto' else [kind.upper()]
+    for dt in order:
+        try:
+            prefs.compute_device_type = dt
+            prefs.get_devices()
+        except Exception:
+            continue
+        gpus = [d for d in prefs.devices if d.type == dt]
+        if not gpus:
+            continue
+        for d in prefs.devices:
+            d.use = d.type == dt
+        cy.device = 'GPU'
+        try:
+            cy.denoising_use_gpu = True
+        except Exception:
+            pass
+        return dt + ": " + ", ".join(d.name for d in gpus)
+    return 'CPU'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -1028,7 +1060,9 @@ def main():
     ap.add_argument("--stills", default="")
     ap.add_argument("--mb", type=int, default=1)
     ap.add_argument("--skip-existing", type=int, default=1)
-    args = ap.parse_args()
+    ap.add_argument("--device", default="auto", help="auto | cpu | metal | optix | cuda | hip | oneapi")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    args = ap.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1037,6 +1071,8 @@ def main():
     build_streaks(M)
     build_world_lights_camera()
     setup_render(args)
+    dev = setup_device(args.device)
+    print(f"device: {dev}", flush=True)
     key_rotations()
     print(f"scene built in {time.time() - t0:.1f}s", flush=True)
     sc = bpy.context.scene
@@ -1047,15 +1083,17 @@ def main():
         a, b = (int(v) for v in args.frames.split(":"))
         k, n = (int(v) for v in args.part.split("/"))
         jobs = [(f, os.path.join(args.out, f"f_{f:04d}.png")) for f in range(a, b) if f % n == k]
-    for f, path in jobs:
-        if args.skip_existing and not args.stills and os.path.exists(path):
-            continue
+    todo = [(f, p) for f, p in jobs if args.stills or not (args.skip_existing and os.path.exists(p))]
+    done, t_start = 0, time.time()
+    for f, path in todo:
         t1 = time.time()
         sc.frame_set(f)
         apply_state(f / FPS)
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
-        print(f"frame {f} {time.time() - t1:.1f}s", flush=True)
+        done += 1
+        eta = (time.time() - t_start) / done * (len(todo) - done)
+        print(f"frame {f} {time.time() - t1:.1f}s  [{done}/{len(todo)}, con lai ~{int(eta // 60)} phut]", flush=True)
 
 
 if __name__ == "__main__":
