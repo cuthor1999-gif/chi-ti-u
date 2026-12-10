@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thử độc 256 lọ</title>
+<meta name="claude:search" content="Video hoạt hình 2D tiếng Việt giải thích câu đố tìm 1 lọ nước có độc trong 256 lọ chỉ bằng 8 que thử, que xanh là không độc, que đỏ là có độc. Người xem bấm phát, tua theo chương, đổi tốc độ và tự chọn lọ có độc để xem cách đọc kết quả bằng hệ nhị phân. Nền tối như bàn thí nghiệm với lưới 256 lọ thủy tinh đánh số và 8 que thử. Còn gọi là câu đố lọ độc, bài toán chuột thử rượu độc, mã nhị phân.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* VOICE everyday learning explainer: calm, clear, a little playful
+   IDEA a lab bench test kit: numbered glass vials and paper test strips
+   PICTURE the 16:9 animation itself, full width under a modest title
+   COLOUR deep petrol ground, chalk-white ink, indicator green and red, one yellow highlight
+   TYPE Be Vietnam Pro 800 display + Be Vietnam Pro 500 text
+   LAYOUT laptop: title, player full width, chapters beside the bottle picker, steps in four columns; phone: title, player, caption, controls, chapters, picker, steps */
+:root{color-scheme:dark;--bg:#0a1820;--bg2:#0f2a35;--ink:#eef4f6;--mute:#93abb7;--line:rgba(238,244,246,.14);--panel:rgba(255,255,255,.045);--green:#38d47c;--red:#ef4343;--yellow:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",-apple-system,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(16px,4vw,env(safe-area-inset-right,0px)) 56px max(16px,4vw,env(safe-area-inset-left,0px))}
+h1{font-size:clamp(28px,4vw,46px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;font-weight:800;text-wrap:balance;max-width:24ch}
+.lede{color:var(--mute);margin:0 0 22px;max-width:68ch}
+b.g{color:var(--green)}b.r{color:var(--red)}b.y{color:var(--yellow)}
+.screen{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#0a1820;box-shadow:0 0 0 1px var(--line),0 24px 60px -30px rgba(0,0,0,.8)}
+.screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer}
+.screen:fullscreen{border-radius:0;background:#000}
+.screen:fullscreen canvas{inset:0;margin:auto;width:min(100vw,177.78vh);height:min(56.25vw,100vh)}
+.big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(64px,9vw,104px);aspect-ratio:1;border-radius:50%;border:0;background:var(--yellow);color:#0a1820;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+.big svg{width:40%;height:40%;margin-left:8%}
+.big[hidden]{display:none}
+.cap{display:none;margin:12px 0 0;padding:12px 16px;border-radius:12px;background:rgba(5,14,19,.7);border:1px solid var(--line);font-size:17px;line-height:1.5;min-height:4.4em}
+.player.narrow .cap{display:block}
+.cap .muted{color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:14px}
+.ctl{min-width:44px;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px/1 "Be Vietnam Pro",system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;white-space:nowrap}
+.ctl:hover{background:rgba(255,255,255,.09)}
+.ctl:active{transform:translateY(1px)}
+.ctl svg{width:20px;height:20px;flex:none}
+.ctl[hidden]{display:none}
+#play{width:52px;padding:0;background:var(--yellow);color:#0a1820;border-color:transparent}
+#play .i-pause,#play[data-state=pause] .i-play{display:none}
+#play[data-state=pause] .i-pause{display:block}
+#mute[aria-pressed=true]{color:var(--mute)}
+.time{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap;font-weight:600}
+.seek{position:relative;flex:1 1 240px;height:44px;display:flex;align-items:center}
+.seek input{width:100%;margin:0;-webkit-appearance:none;appearance:none;background:transparent;height:44px;cursor:pointer}
+.seek input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--yellow) var(--p,0%),rgba(255,255,255,.16) var(--p,0%))}
+.seek input::-moz-range-track{height:8px;border-radius:4px;background:rgba(255,255,255,.16)}
+.seek input::-moz-range-progress{height:8px;border-radius:4px;background:var(--yellow)}
+.seek input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-6px;border-radius:50%;background:#fff;border:0;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.seek input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:0}
+.marks{position:absolute;left:10px;right:10px;top:50%;height:8px;transform:translateY(-50%);pointer-events:none}
+.marks i{position:absolute;top:0;width:3px;height:8px;background:var(--bg);transform:translateX(-50%)}
+select{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px "Be Vietnam Pro",system-ui,sans-serif;padding:0 10px}
+select option{background:#0f2a35}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:28px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+.ch{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.ch button{width:100%;min-height:44px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:500 16px/1.3 "Be Vietnam Pro",system-ui,sans-serif;text-align:left;cursor:pointer}
+.ch button:hover{background:rgba(255,255,255,.06)}
+.ch button[aria-current=true]{background:rgba(255,210,63,.13);color:var(--yellow)}
+.ch .t{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hint{color:var(--mute);margin:-4px 0 14px}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.pick label{font-weight:600}
+.pick input{width:96px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);font:800 20px "Be Vietnam Pro",system-ui,sans-serif;padding:0 12px}
+.ctl.pri{background:var(--yellow);color:#0a1820;border-color:transparent}
+.pads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:18px 0 12px}
+.pad{border-radius:10px;padding:9px 0 7px;display:grid;justify-items:center;gap:3px;color:#0a1820}
+.pad b{font-size:22px;line-height:1}
+.pad small{font-size:13px;font-weight:700;opacity:.85}
+.pad.r{background:var(--red);color:#fff}
+.pad.g{background:var(--green)}
+.sum{margin:0}
+.bin{margin:10px 0 0;color:var(--mute)}
+.steps{margin-top:20px}
+.steps ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;counter-reset:s}
+.steps li{counter-increment:s}
+.steps li::before{content:"Bước " counter(s);display:block;color:var(--yellow);font-weight:700;font-size:14px;margin-bottom:4px}
+.note{color:var(--mute);margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:960px){.steps ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.steps ol{grid-template-columns:minmax(0,1fr)}.seek{flex-basis:100%;order:-1}#mute span{display:none}}
+@media (max-height:520px) and (orientation:landscape){.top{display:none}.screen{height:calc(100svh - 84px);width:auto;margin:0 auto}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1>Tìm 1 lọ độc trong 256 lọ chỉ với 8 que thử</h1>
+    <p class="lede">Video hoạt hình 2D, dài khoảng 3 phút. Que thử chuyển <b class="g">xanh</b> nếu nước không có độc và <b class="r">đỏ</b> nếu có độc. Mẹo nằm ở cách đánh số lọ theo hệ nhị phân, nhờ đó chỉ cần thử đúng một lượt.</p>
+  </header>
+
+  <section class="player" id="player" aria-label="Video">
+    <div class="screen" id="screen">
+      <canvas id="cv" role="img" aria-label="Hoạt hình: 256 lọ nước, 8 que thử và cách đọc kết quả"></canvas>
+      <button class="big" id="big" type="button" aria-label="Phát video"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.8v16.4a1 1 0 0 0 1.5.86l13.2-8.2a1 1 0 0 0 0-1.72L7.5 2.94A1 1 0 0 0 6 3.8z"/></svg></button>
+    </div>
+    <p class="cap" id="cap" aria-live="polite">&nbsp;</p>
+    <div class="bar">
+      <button class="ctl" id="play" type="button" aria-label="Phát" data-state="play">
+        <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.6v14.8a.9.9 0 0 0 1.37.77l12-7.4a.9.9 0 0 0 0-1.54l-12-7.4A.9.9 0 0 0 7 4.6z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14" y="4" width="4.5" height="16" rx="1.2"/></svg>
+      </button>
+      <span class="time" id="time">0:00 / 2:58</span>
+      <div class="seek"><input id="seek" type="range" min="0" max="178" step="0.01" value="0" aria-label="Tua video"><div class="marks" id="marks"></div></div>
+      <label><span class="sr">Tốc độ phát</span>
+        <select id="speed"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select>
+      </label>
+      <button class="ctl" id="mute" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Âm thanh</span></button>
+      <button class="ctl" id="fs" type="button" aria-label="Toàn màn hình"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <h2>Chương</h2>
+      <ol class="ch" id="chapters"></ol>
+    </div>
+    <div class="panel">
+      <h2>Tự chọn lọ có độc</h2>
+      <p class="hint">Đổi số lọ độc, đoạn “Thử một lượt và đọc kết quả” sẽ diễn ra theo số bạn chọn.</p>
+      <div class="pick">
+        <label for="p">Lọ số</label>
+        <input id="p" type="number" inputmode="numeric" min="0" max="255" value="178">
+        <button class="ctl" id="rand" type="button">Ngẫu nhiên</button>
+        <button class="ctl pri" id="goto" type="button">Xem đoạn đọc kết quả</button>
+      </div>
+      <div class="pads" id="pads"></div>
+      <p class="sum" id="sum"></p>
+      <p class="bin" id="bin"></p>
+    </div>
+  </section>
+
+  <section class="steps panel">
+    <h2>Cách làm, tóm gọn</h2>
+    <ol>
+      <li><b>Đánh số</b> 256 lọ từ 0 đến 255. Ghi lên 8 que các giá trị 128, 64, 32, 16, 8, 4, 2, 1.</li>
+      <li><b>Nhỏ giọt:</b> viết số của mỗi lọ thành tổng các giá trị đó (hệ nhị phân), rồi nhỏ một giọt của lọ lên đúng các que có trong tổng. Ví dụ lọ 13 = 8 + 4 + 1.</li>
+      <li><b>Thử một lượt:</b> chờ cả 8 que hiện màu cùng lúc. Mỗi que nhận giọt từ đúng 128 lọ.</li>
+      <li><b>Đọc kết quả:</b> cộng giá trị các que <b class="r">đỏ</b> là ra số của lọ độc. Cả 8 que <b class="g">xanh</b> nghĩa là lọ số 0.</li>
+    </ol>
+    <p class="note">Vì sao đủ: mỗi que cho 2 kết quả, nên 8 que cho 2 × 2 × … × 2 = 2⁸ = 256 kiểu màu khác nhau, đúng bằng số lọ. Mỗi lọ có một mã riêng nên kết quả luôn chỉ ra đúng một lọ. Tổng quát, n que phân biệt được 2ⁿ lọ.</p>
+  </section>
+</main>
+<script src="js/core.js"></script>
+<script src="js/scenes1.js"></script>
+<script src="js/scenes2.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/player.js"></script>
+</body>
+</html>
