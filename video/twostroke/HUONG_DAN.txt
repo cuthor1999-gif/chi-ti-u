@@ -1,0 +1,38 @@
+RENDER VIDEO 3D "ĐỘNG CƠ 2 KỲ" TRÊN MACBOOK (dùng GPU của chip Apple)
+Video dọc 1080x1920, 20 giây, 30 khung/giây (600 khung), có nhạc, không chữ.
+
+1) Cài Blender bản mới (miễn phí, khuyên dùng 5.x, tối thiểu 4.2): https://www.blender.org/download/
+   Kéo Blender vào thư mục Applications, mở 1 lần rồi tắt (để macOS cho phép chạy).
+
+2) Giải nén file zip này, ví dụ vào thư mục Downloads.
+
+3) Mở Terminal, gõ:
+      cd ~/Downloads/dong_co_2_ky
+      bash render_mac.sh
+
+   - Lần đầu Blender mất vài phút để biên dịch cho GPU.
+   - Mỗi khung in ra thời gian render và số phút còn lại.
+   - Xong sẽ có dong_co_2_ky_1080x1920.mp4; Finder tự mở chỗ chứa file.
+   - Dừng giữa chừng (Ctrl+C) rồi chạy lại cùng lệnh: tự render tiếp các khung còn thiếu.
+
+NÊN XEM THỬ TRƯỚC (nhanh, khoảng 1/6 thời gian):
+      RES=540x960 SPP=8 bash render_mac.sh
+   Ưng rồi thì chạy lệnh đầy đủ ở bước 3 (khung hình thử nằm ở thư mục riêng, không lẫn).
+
+TUỲ CHỌN:
+   - Máy yếu (M1/M2 bản thường):  RES=720x1280 SPP=12 bash render_mac.sh
+   - Máy mạnh (M3/M4 Pro/Max), muốn mịn hơn:  SPP=32 bash render_mac.sh
+   - Ảnh hơi tối/sáng:  EXPOSURE=0.3 bash render_mac.sh   (hoặc -0.3; xoá thư mục frames_... cũ trước khi chạy lại)
+   - Khí trong máy đậm/nhạt hơn:  KSEG=2.2 (đậm) hoặc KSEG=1.2 (nhạt), mặc định 1.7
+   - Lửa sáng hơn/dịu hơn:  FIRE=4.5 hoặc FIRE=2.8, mặc định 3.6
+   - Bớt hào quang (bloom):  GLARE=0.2, mặc định 0.35;  tắt hẳn: GLARE=0
+
+NỘI DUNG VIDEO:
+   0–3 s   (hook) cận cảnh bugi trong buồng đốt tối → tia lửa điện, tàn lửa bắn ra → quả cầu lửa
+           nở chậm (slow-motion), camera lùi theo → piston bị đẩy xuống, toàn cảnh động cơ hiện ra.
+   3–5 s   động cơ quay nhanh, camera lượn quanh hình cắt.
+   5–15 s  quay chậm 1 vòng trọn để thấy rõ chu trình 2 kỳ: quét khí (cửa quét / cửa xả),
+           nạp hỗn hợp qua lưỡi gà vào cacte, nén, đánh lửa, cháy, xả khí vào ống bô buồng giãn nở.
+   15–19 s mở ga, tăng tốc tối đa, ống xả nóng đỏ.
+   19–20 s lao về bugi — khung cuối nối liền khung đầu, đăng dạng lặp vòng không bị giật.
+   Màu khí: xanh = hỗn hợp xăng-gió mới, cam/vàng = lửa cháy, đỏ nâu = khí đã cháy/khí xả.

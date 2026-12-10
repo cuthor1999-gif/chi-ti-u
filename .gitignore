@@ -1,2 +1,5 @@
 video/build_v2/
 __pycache__/
+video/twostroke/frames_*/
+video/twostroke/render_log.txt
+video/twostroke/*.wav
