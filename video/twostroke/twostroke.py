@@ -616,7 +616,7 @@ def build_materials():
                      nscale=90)
     M['fin'] = pbr("fin_machined", (0.93, 0.93, 0.95), 1.0, 0.16, aniso=0.6, tangent='Z')
     M['bore'] = pbr("bore_chrome", (0.88, 0.89, 0.90), 1.0, 0.11, aniso=0.3, tangent='Z')
-    M['cast'] = pbr("cast_inner", (0.50, 0.50, 0.52), 0.9, 0.52, bump=0.25)
+    M["cast"] = pbr("cast_inner", (0.50, 0.50, 0.52), 0.9, 0.52, bump=0.12, bscale=60)
     M['case'] = pbr("case_alu", (0.64, 0.65, 0.67), 1.0, 0.34, noise=0.08, bump=0.06, bscale=140)
     M['deck'] = pbr("machined", (0.86, 0.86, 0.88), 1.0, 0.2)
     sec = [float(v) for v in os.environ.get("SECTION", "0.31,0.295,0.28").split(",")]
