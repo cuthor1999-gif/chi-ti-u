@@ -19,10 +19,12 @@ van lưỡi gà, chế hoà khí, bugi, ống xả buồng giãn nở; khí hi�
 
 | File | Nội dung |
 |---|---|
+| `twostroke/dong_co_2_ky.mp4` | Video đã render trên cloud (720x1280, 8 mẫu, phóng lên 1080x1920; H.264 + AAC) |
 | `twostroke/twostroke.py` | Dựng cảnh + hoạt hình + render khung PNG (Metal/OptiX/CUDA/CPU tự chọn) |
 | `twostroke/music_2t.py` | Nhạc + hiệu ứng tổng hợp bằng numpy, mốc thời gian lấy từ chuyển động động cơ |
 | `twostroke/assemble.py` | Ghép PNG + WAV thành MP4 bằng Blender (không cần ffmpeg) |
 | `twostroke/render_mac.sh`, `HUONG_DAN.txt` | Chạy cả quy trình trên MacBook |
+| `twostroke/build_cloud.sh` | Chạy cả quy trình trên Linux chỉ có CPU (bpy + ffmpeg), ~3 giờ với 4 nhân |
 
 Kịch bản: 0–3 s hook (cận cảnh bugi → tia lửa → quả cầu lửa slow-motion → lùi ra toàn cảnh),
 3–5 s quay nhanh, 5–15 s quay chậm một vòng trọn (quét, nạp, nén, đánh lửa, xả), 15–19 s tăng tốc, ống xả nóng đỏ,
