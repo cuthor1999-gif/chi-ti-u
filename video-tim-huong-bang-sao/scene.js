@@ -1,7 +1,8 @@
 /*
  * "Tìm hướng bằng các vì sao" — video 2D dọc 9:16, 30 giây.
  * Mọi khung hình được vẽ bằng Canvas 2D theo thời gian t (giây), nên có thể
- * xem trực tiếp trong trình duyệt hoặc xuất từng khung hình ra MP4 (tools/render.mjs).
+ * xem trực tiếp trong trình duyệt hoặc xuất từng khung hình ra MP4 (tools/render.cjs).
+ * Nhịp hình ảnh bám theo lời đọc (voice/voice.js, tạo bởi tools/make_voice.py).
  *
  * Toạ độ "thế giới" của bầu trời: thiên cực ở (0, 0), 26 px = 1 độ,
  * đường chân trời ở y = 16° × 26 (vĩ độ khoảng miền Trung Việt Nam).
@@ -133,35 +134,81 @@
   })();
 
   // ------------------------------------------------------------------ kịch bản thời gian
-  const T = {
-    titleIn: 0.15, titleOut: 2.75, meteor: 1.05,
-    s1In: 3.2, s1Out: 7.8, dipLine: [3.65, 5.85], bowl: 5.95,
-    s2In: 8.05, s2Out: 12.6, ptr: 8.35, ext: [8.95, 11.45],
-    s3In: 12.85, s3Out: 17.85, polaris: 12.95, trails: [13.3, 16.4],
-    dropN: [14.55, 15.2], markerN: 15.2, tip: 15.85,
-    s4In: 18.2, s4Out: 22.2, ring: 18.95, arms: [18.85, 19.35],
-    dirN: 19.2, dirW: 19.45, dirE: 19.7, dirS: 19.95,
-    pan: [22.3, 23.45],
-    s5In: 23.0, s5Out: 26.8, cross: [23.45, 24.3], extS: [24.4, 25.75],
-    poleS: 25.75, dropS: [25.95, 26.4], markerS: 26.4,
-    outro: 26.95, meteor2: 28.15, fadeOut: [29.62, 30.0]
-  };
+  // Dòng thời gian bám theo lời đọc: voice/voice.js (tools/make_voice.py) cho biết độ dài
+  // từng câu và thời điểm các từ khoá (giây, tính từ đầu câu), để hình ảnh xuất hiện
+  // đúng lúc giọng đọc nhắc tới ("nối hai sao", "kéo dài", "Đông", "Tây", "Nam"...).
+  const VO = window.VOICE;
+  const VOICE = [];                                  // lịch phát lời đọc: { id, file, t }
+  function say(id, t0) {
+    const L = VO.lines[id];
+    VOICE.push({ id, file: L.file, t: +t0.toFixed(3) });
+    return { t: t0, end: t0 + L.dur, at: k => t0 + L.a[k] };
+  }
+  const GAP_OUT = 0.25, GAP_IN = 0.12, LEAD = 0.05;  // nghỉ sau câu / chuyển cảnh / vào lời
+  const T = { titleIn: 0.15, titleOut: 2.75, meteor: 1.05, fadeOut: [29.62, 30.0] };
+  say('title', 0.3);
+  // Bước 1: Bắc Đẩu
+  T.s1In = 3.2;
+  const v1 = say('s1', T.s1In + LEAD);
+  T.dipLine = [v1.at('dip0'), Math.max(v1.at('dip0') + 1.8, v1.at('gao') - 0.1)];
+  T.bowl = Math.max(T.dipLine[1] + 0.1, v1.at('gao'));
+  T.s1Out = Math.max(v1.end + GAP_OUT, T.bowl + 1.0);
+  // Bước 2: hai sao mép ngoài gáo, kéo dài 5 lần
+  T.s2In = T.s1Out + GAP_IN;
+  const v2 = say('s2', T.s2In + LEAD);
+  T.ptr = v2.at('ptr');
+  T.ext = [v2.at('ext0'), Math.max(v2.at('ext0') + 1.6, v2.at('ext1') + 0.25)];
+  T.s2Out = Math.max(v2.end, T.ext[1]) + GAP_OUT;
+  // Bước 3: Sao Bắc Cực, gióng xuống là hướng Bắc
+  T.s3In = T.s2Out + GAP_IN;
+  const v3 = say('s3a', T.s3In + LEAD);
+  T.polaris = v3.at('polaris');
+  T.trails = [T.polaris + 0.35, T.polaris + 3.45];
+  T.markerN = Math.max(v3.at('markerN'), T.polaris + 1.2);
+  T.dropN = [Math.min(v3.at('dropN'), T.markerN - 0.5), T.markerN];
+  const v3b = say('s3b', v3.end + 0.22);
+  T.tip = v3b.t;
+  T.s3Out = v3b.end + GAP_OUT;
+  // Bước 4: hướng mặt về Sao Bắc Cực, dang tay (phải Đông, trái Tây, sau lưng Nam)
+  T.s4In = T.s3Out + GAP_IN;
+  const v4 = say('s4', T.s4In + LEAD);
+  T.dirN = T.ring = v4.at('dirN');
+  T.arms = [v4.at('arms') - 0.35, v4.at('arms') + 0.15];
+  T.dirE = v4.at('dirE'); T.dirW = v4.at('dirW'); T.dirS = v4.at('dirS');
+  T.s4Out = Math.max(v4.end, T.dirS + 0.45) + 0.2;
+  // Xoay sang phương Nam: Nam Thập Tự
+  T.pan = [T.s4Out + 0.1, T.s4Out + 1.25];
+  const v5 = say('s5', T.pan[0] + 0.3);
+  T.s5In = T.pan[0] + 0.7;
+  T.cross = [Math.max(T.pan[1] + 0.1, v5.at('cross') - 0.1)];
+  T.cross[1] = T.cross[0] + 0.85;
+  T.extS = [Math.max(T.cross[1], v5.at('extS0'))];
+  T.extS[1] = Math.max(T.extS[0] + 1.5, v5.at('extS1') + 0.2);
+  T.poleS = T.extS[1];
+  T.dropS = [Math.max(T.poleS + 0.15, v5.at('dropS'))];
+  T.markerS = Math.max(T.dropS[0] + 0.45, v5.at('markerS'));
+  T.dropS[1] = T.markerS;
+  T.s5Out = Math.max(v5.end, T.markerS + 0.3) + 0.2;
+  // Kết
+  T.outro = T.s5Out + 0.15;
+  T.meteor2 = T.outro + 1.2;
+  say('outro', T.outro + 0.45);
 
   const CAM = [
     { t: 0.0, x: 0, y: 250, z: 1.06 },
     { t: 2.55, x: 0, y: 205, z: 1.0 },
     { t: 3.85, x: 348, y: -690, z: 1.12 },
-    { t: 7.9, x: 340, y: -700, z: 1.14 },
-    { t: 9.0, x: 175, y: -600, z: 1.04 },
-    { t: 11.7, x: 110, y: -385, z: 0.96 },
-    { t: 13.1, x: 0, y: 50, z: 1.0 },
-    { t: 17.85, x: 0, y: 72, z: 1.03 },
-    { t: 18.95, x: REF.x, y: REF.y, z: REF.z },
-    { t: 22.3, x: 0, y: 283, z: 0.96 },
-    { t: 23.45, x: SX, y: -560, z: 1.05 },
-    { t: 24.5, x: SX, y: -548, z: 1.04 },
-    { t: 25.9, x: SX, y: -367, z: 0.9 },
-    { t: 30.0, x: SX, y: -350, z: 0.87 }
+    { t: T.s1Out + 0.1, x: 340, y: -700, z: 1.14 },
+    { t: T.ptr + 0.65, x: 175, y: -600, z: 1.04 },
+    { t: T.ext[1] + 0.25, x: 110, y: -385, z: 0.96 },
+    { t: T.polaris + 0.15, x: 0, y: 50, z: 1.0 },
+    { t: T.s3Out, x: 0, y: 72, z: 1.03 },
+    { t: T.s4In + 0.75, x: REF.x, y: REF.y, z: REF.z },
+    { t: T.pan[0], x: 0, y: 283, z: 0.96 },
+    { t: T.pan[1], x: SX, y: -560, z: 1.05 },
+    { t: T.cross[1] + 0.2, x: SX, y: -548, z: 1.04 },
+    { t: T.poleS + 0.15, x: SX, y: -367, z: 0.9 },
+    { t: DURATION, x: SX, y: -350, z: 0.87 }
   ];
   function camAt(t) {
     if (t <= CAM[0].t) return { ...CAM[0] };
@@ -186,7 +233,8 @@
       if (DIP_POP[id] === undefined) DIP_POP[id] = lerp(T.dipLine[0], T.dipLine[1], lens[i] / total) - 0.05;
     });
   })();
-  const CRUX_POP = { gacrux: 23.45, acrux: 23.75, mimosa: 23.85, imai: 24.15, ginan: 24.3 };
+  const CRUX_POP = { gacrux: 0, acrux: 0.3, mimosa: 0.4, imai: 0.7, ginan: 0.85 };
+  for (const id in CRUX_POP) CRUX_POP[id] += T.cross[0];
   const UMI_PATH = ['polaris', 'yildun', 'epsUMi', 'zetUMi', 'kochab', 'pherkad', 'etaUMi', 'zetUMi'];
 
   // Các mốc để tạo âm thanh đồng bộ (tools/make_audio.py đọc qua window.CUES)
@@ -212,7 +260,8 @@
     tickS: extTimes(T.extS[0], T.extS[1], 4.5),
     arriveS: [T.poleS],
     outro: [T.outro],
-    sections: { title: 0, s1: T.s1In, s2: T.s2In, s3: T.s3In, s4: T.s4In, s5: T.s5In, outro: T.outro }
+    sections: { title: 0, s1: T.s1In, s2: T.s2In, s3: T.s3In, s4: T.s4In, s5: T.s5In, outro: T.outro },
+    voice: VOICE
   };
 
   // ------------------------------------------------------------------ nền sao ngẫu nhiên
@@ -948,7 +997,7 @@
   }
   function drawDirections(t, pp) {
     const vis = 1 - ease.in(seg(t, T.s4Out - 0.3, T.pan[0] + 0.25));
-    if (t < T.dirW || vis <= 0) return;
+    if (t < Math.min(T.dirW, T.dirE, T.dirS) || vis <= 0) return;
     const s = pp.s;
     const yA = pp.y - 248 * s;
     const hx = 232 * s;

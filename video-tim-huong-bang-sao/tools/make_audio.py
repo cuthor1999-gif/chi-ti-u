@@ -2,14 +2,17 @@
 """
 Tổng hợp nhạc nền + hiệu ứng âm thanh cho video (chỉ cần numpy và ffmpeg).
 
-    python3 tools/make_audio.py build/cues.json build/audio.wav
+    python3 tools/make_audio.py build/cues.json build/audio.wav [LUFS=-14]
 
 Mọi âm thanh đều được tạo bằng code (không dùng mẫu âm thanh có bản quyền):
   - nền pad hợp âm theo từng phân cảnh (Rê trưởng), bass, arpeggio nhẹ, trống nhịp êm
   - chuông khi sao bừng sáng, tiếng gõ khi đếm vạch, tiếng "vút" khi máy quay lia
 Thời điểm các hiệu ứng lấy từ window.CUES trong scene.js (render.cjs ghi ra cues.json).
+Lời đọc (voice/vo_*.wav, xem tools/make_voice.py) được đặt theo cues["voice"]; khi đang
+đọc, nhạc nền tự giảm nhỏ (sidechain ducking) để nghe rõ lời.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -207,7 +210,7 @@ def measure_lufs(path):
 # ---------------------------------------------------------------- dựng bản nhạc
 def build(cues):
     dur = float(cues['duration'])
-    mix = Mix(dur)
+    mus, fx = Mix(dur), Mix(dur)   # nhạc nền / hiệu ứng (giảm nhỏ khác nhau khi có lời đọc)
     sec = cues['sections']
 
     # Hợp âm theo phân cảnh
@@ -231,10 +234,10 @@ def build(cues):
         env = fade_env(n, 1.6 if i == 0 else 0.9, 0.5 if i == len(chords) - 1 else 1.1)
         for nm in notes:
             v = pad_voice(hz(nm), end - start) * env
-            mix.add(v, start, gain=0.05, send=0.25)
+            mus.add(v, start, gain=0.05, send=0.25)
         tb = tline(end - start)
         bs = (np.sin(2 * np.pi * hz(bass) * tb) + 0.25 * np.sin(4 * np.pi * hz(bass) * tb)) * env
-        mix.add(bs, start, gain=0.06, send=0.05)
+        mus.add(bs, start, gain=0.06, send=0.05)
 
     # Arpeggio 8 nốt/nhịp (96 BPM) từ Bước 1 tới hết phần phương Nam
     step = 60 / 96 / 2
@@ -245,7 +248,7 @@ def build(cues):
         f = hz(pattern[k % 8])
         vel = 0.75 + 0.25 * ((k % 4) == 0) + rng.uniform(-0.06, 0.06)
         ramp = min(1.0, (t - sec['s1']) / 2.5)
-        mix.add(pluck(f, 0.8, 0.26, bright=0.6), t, gain=0.05 * vel * (0.35 + 0.65 * ramp),
+        mus.add(pluck(f, 0.8, 0.26, bright=0.6), t, gain=0.05 * vel * (0.35 + 0.65 * ramp),
                 pan=0.3 if k % 2 else -0.3, send=0.45)
         t += step
         k += 1
@@ -253,111 +256,177 @@ def build(cues):
     # Trống nhịp êm (phách 1 và 3)
     t = sec['s1']
     while t < sec['outro'] - 0.1:
-        mix.add(soft_kick(), t, gain=0.12, send=0.05)
+        mus.add(soft_kick(), t, gain=0.12, send=0.05)
         t += 2 * 60 / 96
 
     # ------------------------------------------------ hiệu ứng
     pent_n = ['D5', 'E5', 'F#5', 'A5', 'B5', 'D6', 'E6']
     for i, tt in enumerate(cues['starPop']):
-        mix.add(bell(hz(pent_n[i % 7]), 1.6), tt, gain=0.17, pan=-0.4 + 0.8 * i / 6, send=0.5)
+        fx.add(bell(hz(pent_n[i % 7]), 1.6), tt, gain=0.17, pan=-0.4 + 0.8 * i / 6, send=0.5)
 
     for tt in cues['pointer']:
-        mix.add(bell(hz('A5'), 1.2), tt, gain=0.15, pan=-0.2, send=0.45)
-        mix.add(bell(hz('D6'), 1.4), tt + 0.13, gain=0.15, pan=0.2, send=0.45)
+        fx.add(bell(hz('A5'), 1.2), tt, gain=0.15, pan=-0.2, send=0.45)
+        fx.add(bell(hz('D6'), 1.4), tt + 0.13, gain=0.15, pan=0.2, send=0.45)
 
     for i, tt in enumerate(cues['tick']):
         f = hz(['A4', 'B4', 'D5', 'E5', 'F#5'][i % 5])
-        mix.add(pluck(f, 0.5, 0.12, bright=1.0), tt - 0.01, gain=0.2, send=0.3)
-        mix.add(bell(2 * f, 0.6, bright=0.5, decay=0.4), tt - 0.01, gain=0.05, send=0.3)
+        fx.add(pluck(f, 0.5, 0.12, bright=1.0), tt - 0.01, gain=0.2, send=0.3)
+        fx.add(bell(2 * f, 0.6, bright=0.5, decay=0.4), tt - 0.01, gain=0.05, send=0.3)
 
     def sparkle(t0, notes, gain=0.1):
         for j, nm in enumerate(notes):
-            mix.add(bell(hz(nm), 1.4, bright=0.7, decay=0.8), t0 + 0.035 * j, gain=gain,
+            fx.add(bell(hz(nm), 1.4, bright=0.7, decay=0.8), t0 + 0.035 * j, gain=gain,
                     pan=-0.5 + j / max(1, len(notes) - 1), send=0.6)
         sh = whoosh(0.9, 9000, 5000, peak=0.15, q=1.2)
-        mix.add(sh, t0, gain=0.05, send=0.5)
+        fx.add(sh, t0, gain=0.05, send=0.5)
 
     for tt in cues['arrive']:
         sparkle(tt, ['D6', 'F#6', 'A6', 'D7'])
 
     for tt in cues['reveal']:
         swell = whoosh(0.6, 1500, 7000, peak=0.92, q=1.0)
-        mix.add(swell, tt - 0.55, gain=0.12, send=0.3)
+        fx.add(swell, tt - 0.55, gain=0.12, send=0.3)
         for j, nm in enumerate(['D5', 'A5', 'D6', 'E6']):
-            mix.add(bell(hz(nm), 3.0, bright=0.8, decay=2.2), tt + 0.02 * j, gain=0.12, pan=-0.3 + 0.2 * j, send=0.7)
+            fx.add(bell(hz(nm), 3.0, bright=0.8, decay=2.2), tt + 0.02 * j, gain=0.12, pan=-0.3 + 0.2 * j, send=0.7)
         tb = tline(1.2)
         boom = np.sin(2 * np.pi * 55 * tb) * np.exp(-tb / 0.35) * attack(tb, 0.01)
-        mix.add(boom, tt, gain=0.15, send=0.1)
+        fx.add(boom, tt, gain=0.15, send=0.1)
 
     for tt in cues['drop']:
-        mix.add(sweep_tone(0.55, 1150, 430), tt, gain=0.05, send=0.4)
+        fx.add(sweep_tone(0.55, 1150, 430), tt, gain=0.05, send=0.4)
 
     for i, tt in enumerate(cues['marker']):
-        mix.add(pop(), tt, gain=0.22, send=0.15)
-        mix.add(bell(hz('A5' if i == 0 else 'B5'), 1.3), tt + 0.02, gain=0.14, send=0.5)
+        fx.add(pop(), tt, gain=0.22, send=0.15)
+        fx.add(bell(hz('A5' if i == 0 else 'B5'), 1.3), tt + 0.02, gain=0.14, send=0.5)
 
     for i, tt in enumerate(cues['dirs']):
         nm = ['D5', 'F#5', 'A5', 'D6'][i]
-        mix.add(bell(hz(nm), 1.2, bright=0.7), tt, gain=0.13, pan=[0, -0.6, 0.6, 0][i], send=0.45)
-        mix.add(whoosh(0.35, 1200, 3500, peak=0.4, q=1.4), tt - 0.12, gain=0.07, pan=[0, -0.5, 0.5, 0][i], send=0.2)
+        fx.add(bell(hz(nm), 1.2, bright=0.7), tt, gain=0.13, pan=[0, -0.6, 0.6, 0][i], send=0.45)
+        fx.add(whoosh(0.35, 1200, 3500, peak=0.4, q=1.4), tt - 0.12, gain=0.07, pan=[0, -0.5, 0.5, 0][i], send=0.2)
 
     pent_s = ['E5', 'G5', 'A5', 'B5', 'D6']
     for i, tt in enumerate(cues['crossPop']):
-        mix.add(bell(hz(pent_s[i % 5]), 1.5), tt, gain=0.16, pan=-0.3 + 0.6 * i / 4, send=0.5)
+        fx.add(bell(hz(pent_s[i % 5]), 1.5), tt, gain=0.16, pan=-0.3 + 0.6 * i / 4, send=0.5)
 
     for i, tt in enumerate(cues['tickS']):
         f = hz(['B4', 'D5', 'E5', 'G5', 'A5'][i % 5])
-        mix.add(pluck(f, 0.5, 0.12, bright=1.0), tt - 0.01, gain=0.19, send=0.3)
-        mix.add(bell(2 * f, 0.6, bright=0.5, decay=0.4), tt - 0.01, gain=0.05, send=0.3)
+        fx.add(pluck(f, 0.5, 0.12, bright=1.0), tt - 0.01, gain=0.19, send=0.3)
+        fx.add(bell(2 * f, 0.6, bright=0.5, decay=0.4), tt - 0.01, gain=0.05, send=0.3)
 
     for tt in cues['arriveS']:
         sparkle(tt, ['E6', 'G6', 'B6', 'E7'])
 
     for tt in cues['meteor']:
-        mix.add(whoosh(0.75, 9500, 2600, peak=0.3, q=1.6), tt, gain=0.09, pan=0.3, send=0.4)
-        mix.add(bell(hz('E7'), 0.9, bright=0.4, decay=0.5), tt + 0.45, gain=0.05, pan=-0.3, send=0.6)
+        fx.add(whoosh(0.75, 9500, 2600, peak=0.3, q=1.6), tt, gain=0.09, pan=0.3, send=0.4)
+        fx.add(bell(hz('E7'), 0.9, bright=0.4, decay=0.5), tt + 0.45, gain=0.05, pan=-0.3, send=0.6)
 
     # tiếng "vút": mở đầu, ngước lên trời, xoay người sang phương Nam
     w = cues['whoosh']
-    mix.add(whoosh(1.6, 300, 2400, peak=0.85, q=0.8), w[0], gain=0.05, send=0.4)
+    fx.add(whoosh(1.6, 300, 2400, peak=0.85, q=0.8), w[0], gain=0.05, send=0.4)
     tilt = whoosh(1.3, 350, 3200, peak=0.6, q=0.9)
-    mix.add(tilt, w[1], gain=0.13, send=0.3)
+    fx.add(tilt, w[1], gain=0.13, send=0.3)
     pan_w = whoosh(1.25, 300, 4200, peak=0.5, q=0.9)
     pan_curve = np.linspace(-0.8, 0.8, len(pan_w))
     st = np.vstack([pan_w * np.cos((pan_curve + 1) * np.pi / 4), pan_w * np.sin((pan_curve + 1) * np.pi / 4)]) * np.sqrt(2)
-    mix.add(st, w[2], gain=0.16, send=0.3)
+    fx.add(st, w[2], gain=0.16, send=0.3)
 
     for tt in cues['softWhoosh']:
-        mix.add(whoosh(0.45, 1800, 5200, peak=0.35, q=1.3), tt - 0.05, gain=0.035, send=0.3)
+        fx.add(whoosh(0.45, 1800, 5200, peak=0.35, q=1.3), tt - 0.05, gain=0.035, send=0.3)
 
     for tt in cues['outro']:
         for j, nm in enumerate(['D6', 'F#6', 'A6', 'D7']):
-            mix.add(bell(hz(nm), 2.6, bright=0.7, decay=1.8), tt + 0.06 * j, gain=0.1, pan=-0.45 + 0.3 * j, send=0.7)
+            fx.add(bell(hz(nm), 2.6, bright=0.7, decay=1.8), tt + 0.06 * j, gain=0.1, pan=-0.45 + 0.3 * j, send=0.7)
 
-    # ------------------------------------------------ trộn
+    # ------------------------------------------------ hoàn thiện từng bus
     ir = make_ir()
-    out = mix.dry + 0.42 * convolve(mix.wet, ir)
-    out = fft_filter(out, lo=40)
-    out *= fade_env(out.shape[1], 0.03, 0.9)
-    return out
+
+    def render(m):
+        return fft_filter(m.dry + 0.42 * convolve(m.wet, ir), lo=40)
+    return render(mus), render(fx)
+
+
+# ---------------------------------------------------------------- lời đọc
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+BED_BELOW_VOICE = 7.0     # nhạc + hiệu ứng nhỏ hơn giọng đọc bao nhiêu LU (khi chưa giảm)
+DUCK_MUSIC = 7.0          # khi đang đọc: nhạc nền giảm thêm (dB)
+DUCK_FX = 3.0             # hiệu ứng chỉ giảm nhẹ để vẫn nghe rõ nhịp "bừng sáng"
+
+
+def read_wav_mono(path):
+    with wave.open(path, 'rb') as w:
+        assert w.getsampwidth() == 2 and w.getframerate() == SR, f'{path}: cần WAV 16-bit {SR} Hz'
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2').astype(np.float64) / 32768
+        return x.reshape(-1, w.getnchannels()).mean(axis=1)
+
+
+def voice_track(cues, n):
+    v = np.zeros(n)
+    for item in cues.get('voice', []):
+        y = read_wav_mono(os.path.join(ROOT, item['file']))
+        i0 = int(round(item['t'] * SR))
+        b = min(n, i0 + len(y))
+        if b > i0:
+            v[i0:b] += y[:b - i0]
+    return v
+
+
+def duck_gain(v, depth_db, attack=0.05, release=0.32, look=0.08, hold=0.25, thr_db=-42):
+    """Độ lợi giảm nhỏ theo giọng đọc: dò chỗ có lời (khung 10 ms), lấp khoảng nghỉ ngắn
+    giữa các từ, mở trước một chút (look-ahead) rồi làm mượt attack/release."""
+    hop = int(0.01 * SR)
+    nfr = -(-len(v) // hop)
+    fr = np.sqrt(np.mean(np.pad(v, (0, nfr * hop - len(v))).reshape(nfr, hop) ** 2, axis=1))
+    act = fr > fr.max() * 10 ** (thr_db / 20)
+    k = int(hold / 0.01)
+    dil = np.convolve(act, np.ones(2 * k + 1), 'same') > 0          # nở ra...
+    act = np.convolve(~dil, np.ones(2 * k + 1), 'same') == 0          # ...rồi co lại = lấp khe < 2*hold
+    sh = int(look / 0.01)
+    act = np.concatenate([act[sh:], np.zeros(sh, bool)]).astype(float)
+    env, e = np.zeros(nfr), 0.0
+    up, dn = 1 - np.exp(-0.01 / attack), 1 - np.exp(-0.01 / release)
+    for i, x in enumerate(act):
+        e += (x - e) * (up if x > e else dn)
+        env[i] = e
+    env = np.interp(np.arange(len(v)) / hop, np.arange(nfr), env)
+    return 10 ** (-depth_db * env / 20)
+
+
+def lufs_of(st, tmp):
+    peak = np.max(np.abs(st))
+    if peak <= 0:
+        return None
+    sc = 0.5 / peak
+    write_wav(tmp, st * sc)
+    m = measure_lufs(tmp)
+    os.remove(tmp)
+    return None if m is None else m - 20 * np.log10(sc)
 
 
 def main():
     cues = json.load(open(sys.argv[1]))
     out_path = sys.argv[2]
-    target = float(sys.argv[3]) if len(sys.argv) > 3 else -15.0
-    st = build(cues)
-    st /= np.max(np.abs(st)) / 0.5
+    target = float(sys.argv[3]) if len(sys.argv) > 3 else -14.0
     tmp = out_path + '.tmp.wav'
-    write_wav(tmp, st)
-    lufs = measure_lufs(tmp)
+    music, sfx = build(cues)
+    n = music.shape[1]
+    v = voice_track(cues, n)
+    if np.any(v):
+        vst = np.vstack([v, v])
+        # chút "phòng" ngắn cho giọng hoà vào nhạc, phần lớn vẫn giữ khô cho rõ lời
+        vst = vst + 0.07 * convolve(vst, make_ir(rt60=0.45, length=0.6, predelay=0.012))
+        v_l, bed_l = lufs_of(vst, tmp), lufs_of(music + sfx, tmp)
+        g_bed = 10 ** ((v_l - BED_BELOW_VOICE - bed_l) / 20)
+        st = (music * duck_gain(v, DUCK_MUSIC) + sfx * duck_gain(v, DUCK_FX)) * g_bed + vst
+        print(f'giọng đọc {v_l:.1f} LUFS, nền {bed_l + 20 * np.log10(g_bed):.1f} LUFS (trước khi giảm nhỏ)')
+    else:
+        st = music + sfx
+    st *= fade_env(n, 0.03, 0.9)
+    lufs = lufs_of(st, tmp)
     gain = 10 ** ((target - lufs) / 20) if lufs is not None else 1.0
     st = soft_limit(st * gain)
     write_wav(out_path, st)
     final = measure_lufs(out_path)
-    print(f'audio: {out_path}  loudness {lufs:.1f} -> {final:.1f} LUFS, peak {20 * np.log10(np.max(np.abs(st))):.1f} dBFS')
-    import os
-    os.remove(tmp)
+    print(f'audio: {out_path}  loudness {final:.1f} LUFS, peak {20 * np.log10(np.max(np.abs(st))):.1f} dBFS')
 
 
 if __name__ == '__main__':
