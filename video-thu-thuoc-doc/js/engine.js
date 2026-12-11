@@ -1,38 +1,99 @@
-/* Dòng thời gian, hàm render(T) và âm thanh tổng hợp bằng Web Audio. */
+/* Dòng thời gian (kéo giãn theo lời đọc), hàm render(T), âm thanh tổng hợp bằng Web Audio và giọng đọc. */
 (() => {
 const V = window.V;
 const { seg } = V;
 
 // ---------- dòng thời gian ----------
-let acc = 0;
-V.SCENES.forEach(s => { s.start = acc; acc += s.dur; });
-V.TOTAL = acc;
+// Mỗi phụ đề: [bắt đầu, kết thúc, chữ (có thể là hàm của P, hoặc null nếu chỉ có lời đọc), lời đọc?].
+// Lời đọc mặc định là đoạn "<id cảnh>/<số thứ tự>" trong V.VOICE; cũng có thể là hàm của P trả về
+// tên một đoạn hoặc danh sách đoạn để ghép (số = khoảng lặng, tính bằng giây).
+// Khi lời đọc dài hơn khoảng thời gian dành cho nó, phần hình của đoạn đó được kéo giãn đều.
+const LEAD = 0.15, GAP = 0.45, TAIL = 0.9, DUCK = 0.4;
+V.voiceLine = spec => {
+  const items = []; let t = 0;
+  for (const p of Array.isArray(spec) ? spec : [spec]) {
+    if (typeof p === 'number') { t += p; continue; }
+    const c = V.VOICE && V.VOICE.clips[p];
+    if (!c) return null; // thiếu một đoạn thì bỏ cả câu
+    items.push({ f: c[0], o: c[1], d: c[2], at: t }); t += c[2];
+  }
+  return items.length ? { items, dur: t } : null;
+};
+const lineFor = (s, c, i, P) => {
+  let v = c.length > 3 ? c[3] : `${s.id}/${i}`;
+  if (typeof v === 'function') v = v(P);
+  return v == null ? null : V.voiceLine(v);
+};
+// nội suy tuyến tính theo các điểm neo [thời gian gốc, thời gian mới]
+const interp = (kn, x, from, to) => {
+  for (let i = 1; i < kn.length; i++) {
+    const p = kn[i - 1], q = kn[i];
+    if (x <= q[from] || i === kn.length - 1) {
+      const span = q[from] - p[from];
+      return span > 1e-9 ? p[to] + ((x - p[from]) * (q[to] - p[to])) / span : q[to];
+    }
+  }
+  return x;
+};
+V.build = (P = V.P) => {
+  let acc = 0;
+  const vc = [];
+  V.SCENES.forEach(s => {
+    if (s.dur0 === undefined) s.dur0 = s.dur;
+    const n = s.caps.length, lines = s.caps.map((c, i) => lineFor(s, c, i, P));
+    const kn = [[0, 0]];
+    let shift = 0;
+    s.caps.forEach((c, i) => {
+      const a = c[0], next = i + 1 < n ? s.caps[i + 1][0] : s.dur0;
+      kn.push([a, a + shift]);
+      if (lines[i]) shift += Math.max(0, LEAD + lines[i].dur + (i + 1 < n ? GAP : TAIL) - (next - a));
+    });
+    kn.push([s.dur0, s.dur0 + shift]);
+    s.warp = t => interp(kn, t, 1, 0); // thời gian mới → thời gian gốc của hình
+    s.inv = t => interp(kn, t, 0, 1); // thời gian gốc → thời gian mới
+    s.start = acc; s.dur = s.dur0 + shift; acc += s.dur;
+    s.capN = s.caps.map((c, i) => {
+      const a = s.inv(c[0]), next = i + 1 < n ? s.inv(s.caps[i + 1][0]) : s.dur;
+      let b = s.inv(c[1]);
+      if (lines[i]) b = Math.max(b, a + LEAD + lines[i].dur + 0.35);
+      return [a, Math.min(b, next - 0.2), c[2]];
+    });
+    lines.forEach((L, i) => L && L.items.forEach(it => vc.push({ t: s.start + s.capN[i][0] + LEAD + it.at, f: it.f, o: it.o, d: it.d })));
+  });
+  V.TOTAL = acc; V.builtP = P; V._vc = vc.sort((a, b) => a.t - b.t);
+};
+const ensure = P => { if (V.builtP !== P) V.build(P); };
 V.P = 178;
+V.build(V.P);
 V.sceneAt = T => V.SCENES.find(s => T < s.start + s.dur) || V.SCENES[V.SCENES.length - 1];
 V.capAt = (T, P = V.P) => {
+  ensure(P);
   const s = V.sceneAt(T), t = T - s.start;
-  for (const [a, b, x] of s.caps) {
-    if (t >= a - 0.25 && t <= b + 0.25) {
-      return { text: typeof x === 'function' ? x(P) : x, a: Math.min(seg(t, a - 0.25, a + 0.05), 1 - seg(t, b - 0.05, b + 0.25)) };
+  for (const [a, b, x] of s.capN) {
+    if (x != null && t >= a - 0.1 && t <= b + 0.1) {
+      return { text: typeof x === 'function' ? x(P) : x, a: Math.min(seg(t, a - 0.1, a + 0.1), 1 - seg(t, b - 0.1, b + 0.1)) };
     }
   }
   return null;
 };
 V.cues = (P = V.P) => {
+  ensure(P);
   const out = [];
-  V.SCENES.forEach(s => (s.sfx ? s.sfx(P) : []).forEach(([t, type, p]) => out.push({ t: s.start + t, type, p })));
+  V.SCENES.forEach(s => (s.sfx ? s.sfx(P) : []).forEach(([t, type, p]) => out.push({ t: s.start + s.inv(t), type, p })));
   return out.sort((a, b) => a.t - b.t);
 };
+V.vcues = (P = V.P) => { ensure(P); return V._vc; };
 
 // ---------- vẽ một khung hình tại thời điểm T (giây) ----------
 V.render = (ctx, T, o = {}) => {
   const P = o.P ?? V.P;
+  ensure(P);
   T = Math.max(0, Math.min(V.TOTAL - 1e-3, T));
   ctx.setTransform(V.scale, 0, 0, V.scale, 0, 0);
   ctx.globalAlpha = 1;
   V.background(ctx);
   const s = V.sceneAt(T), t = T - s.start;
-  ctx.save(); s.draw(ctx, t, P); ctx.restore();
+  ctx.save(); s.draw(ctx, s.warp(t), P); ctx.restore();
   ctx.globalAlpha = 1;
   let f = 1;
   if (s.fadeIn !== false) f = Math.min(f, seg(t, 0, 0.5));
@@ -93,11 +154,17 @@ const SFX = (V.SFX = {
     tone(ac, o, t + 0.3, { f: 261.63, dur: 1.4, gain: 0.08 });
   }
 });
+// bus.voice: giọng đọc; bus (chính nó): hiệu ứng, đi qua nén rồi bị hạ nhỏ (duck) khi có lời đọc
 V.makeBus = ac => {
+  const out = ac.createDynamicsCompressor(); // chặn đỉnh cho cả bản phối
+  out.threshold.value = -5; out.knee.value = 2; out.ratio.value = 12; out.attack.value = 0.002; out.release.value = 0.12;
+  const trim = ac.createGain(); trim.gain.value = 0.9; out.connect(trim); trim.connect(ac.destination);
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
-  comp.connect(ac.destination);
+  const duck = ac.createGain(); comp.connect(duck); duck.connect(out);
   const g = ac.createGain(); g.gain.value = 3.2; g.connect(comp);
+  const voice = ac.createGain(); voice.gain.value = 1.2; voice.connect(out);
+  g.duck = duck; g.voice = voice; g.out = trim;
   return g;
 };
 V.schedule = (ac, bus, cues, fromT, rate, at) => {
@@ -106,11 +173,31 @@ V.schedule = (ac, bus, cues, fromT, rate, at) => {
     const f = SFX[c.type]; if (f) f(ac, bus, at + (c.t - fromT) / rate, c.p);
   }
 };
-// kết xuất toàn bộ âm thanh ra WAV (base64) cho bản MP4
-V.renderWav = async (P = V.P) => {
+// lời đọc: bufs = { tên file: AudioBuffer }; trả về các nguồn đã hẹn giờ
+V.scheduleVoice = (ac, bus, vc, bufs, fromT, rate, at) => {
+  const srcs = [], spans = [];
+  for (const c of vc) {
+    const buf = bufs[c.f];
+    if (!buf || c.t + c.d <= fromT) continue;
+    const skip = Math.max(0, fromT - c.t), when = at + Math.max(0, c.t - fromT) / rate;
+    const src = ac.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = rate; src.connect(bus.voice);
+    src.start(when, c.o + skip, c.d - skip);
+    srcs.push(src);
+    const end = when + (c.d - skip) / rate, last = spans[spans.length - 1];
+    if (last && when - last[1] < 0.6) last[1] = end; else spans.push([when, end]);
+  }
+  const g = bus.duck.gain;
+  spans.forEach(([a, b]) => { g.setTargetAtTime(DUCK, Math.max(at, a - 0.1), 0.04); g.setTargetAtTime(1, b + 0.05, 0.15); });
+  return srcs;
+};
+// kết xuất toàn bộ âm thanh (hiệu ứng + lời đọc) ra WAV (base64) cho bản MP4
+V.renderWav = async (P = V.P, bufs = {}) => {
+  ensure(P);
   const sr = 44100, len = Math.ceil((V.TOTAL + 0.5) * sr);
-  const ac = new OfflineAudioContext(1, len, sr);
-  V.schedule(ac, V.makeBus(ac), V.cues(P), 0, 1, 0.05);
+  const ac = new OfflineAudioContext(1, len, sr), bus = V.makeBus(ac);
+  V.schedule(ac, bus, V.cues(P), 0, 1, 0);
+  V.scheduleVoice(ac, bus, V.vcues(P), bufs, 0, 1, 0);
   const d = (await ac.startRendering()).getChannelData(0);
   const n = d.length, dv = new DataView(new ArrayBuffer(44 + n * 2));
   const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };

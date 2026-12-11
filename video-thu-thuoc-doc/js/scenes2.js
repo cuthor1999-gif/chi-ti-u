@@ -4,6 +4,8 @@ const V = window.V;
 const { C, nb, seg, lerp, E, clamp, bit, code, hash, VAL, txt, rich, ring, panel, bottle, strip, flyDrop, skull, spinner, chip, font, G, S, cellC, sx } = V;
 const SC = V.SCENES;
 const terms = P => VAL.filter((_, k) => bit(P, k));
+// lời đọc riêng cho lọ P nếu có sẵn (lọ 178, lọ 0), nếu không thì ghép từ các đoạn số
+const vk = (base, P, make) => (V.VOICE && V.VOICE.clips[`${base}@${P}`] ? `${base}@${P}` : make());
 const fitSize = (ctx, s, size, maxW) => { ctx.font = font(size, 800); return size * Math.min(1, maxW / ctx.measureText(s).width); };
 
 // ================= 5. 256 lọ, 8 que =================
@@ -72,10 +74,10 @@ SC.push({
     });
   },
   caps: [
-    [0.3, 6.6, 'Đánh số 256 lọ từ 0 đến 255. Ghi lên 8 que các giá trị {y:128, 64, 32, 16, 8, 4, 2, 1}.'],
+    [0.3, 6.6, 'Đánh số các lọ từ 0 đến 255. Ghi lên 8 que các giá trị {y:128, 64, 32, 16, 8, 4, 2, 1}.'],
     [6.8, 12.6, `Mỗi số là tổng của vài giá trị đó theo đúng một cách (hệ nhị phân). ${nb('Lọ 13 = 8 + 4 + 1')} → nhỏ lên que 8, 4, 1.`],
-    [12.8, 19.6, `${nb('Lọ 200 = 128 + 64 + 8')} → nhỏ lên que 128, 64, 8. Còn lọ 0 thì không nhỏ lên que nào.`],
-    [19.8, 25.4, 'Làm như vậy cho cả 256 lọ. Que 128 nhận giọt từ nửa dưới của lưới: các lọ từ 128 đến 255.'],
+    [12.8, 19.6, `${nb('Lọ 200 = 128 + 64 + 8')} → nhỏ lên 3 que đó. Còn lọ 0 thì không nhỏ lên que nào.`],
+    [19.8, 25.4, 'Làm như vậy cho cả 256 lọ. Que 128 nhận giọt từ nửa dưới của lưới: các lọ từ 128 trở lên.'],
     [25.6, 31.8, 'Mỗi que nhận giọt từ đúng 128 lọ, tạo thành các sọc. Que 1 nhận từ mọi lọ số lẻ.']
   ],
   sfx: () => [[0.2, 'whoosh'], ...[...Array(12)].map((_, i) => [0.7 + i * 0.17, 'pop', 0.8 + i * 0.05]),
@@ -133,10 +135,18 @@ SC.push({
   },
   caps: [
     [0.2, 5.6, 'Thử cả 8 que cùng một lúc rồi chờ. Que nào từng nhận giọt từ lọ độc sẽ chuyển {r:ĐỎ}.'],
-    [5.8, 11.6, P => `Đọc từ trái sang phải: {r:ĐỎ} là 1, {g:XANH} là 0. Ta được mã {y:${code(P)}}.`],
+    [5.8, 11.6, P => `Đọc từ trái sang phải: {r:ĐỎ} là 1, {g:XANH} là 0. Ta được mã {y:${code(P)}}.`,
+      P => vk('doc-ket-qua/1', P, () => ['doc-ket-qua/1', 0.15, 'q/' + code(P).slice(0, 4), 0.25, 'q/' + code(P).slice(4)])],
     [11.8, 19.4, 'Mỗi que cho biết lọ độc ở nửa nào, nên loại được một nửa số lọ: 256 → 128 → 64 → … → 1.'],
-    [19.6, 24.8, P => (P ? `Hoặc cộng nhanh giá trị các que {r:ĐỎ}: ${nb(terms(P).join(' + ') + ' =')}\u00a0{y:${P}}.` : 'Không que nào {r:ĐỎ}: tổng bằng 0, tức là {y:lọ số 0}.')],
-    [25, 29.4, P => `Lọ có độc chính là {y:lọ số ${P}}!`]
+    [19.6, 24.8, P => (P ? `Hoặc cộng nhanh giá trị các que {r:ĐỎ}: ${nb(terms(P).join(' + ') + ' =')}\u00a0{y:${P}}.` : 'Không que nào {r:ĐỎ}: tổng bằng 0, tức là {y:lọ số 0}.'),
+      P => vk('doc-ket-qua/3', P, () => {
+        // ghép: "Hoặc cộng nhanh…: 128" "cộng 32" "cộng 16" "cộng 2 bằng" "178" (số nhỏ đọc kèm chữ bên cạnh)
+        const tr = terms(P), k = tr.length - 1, small = P <= 10;
+        const out = tr[0] >= 16 ? ['doc-ket-qua/3', 0.12, (k ? 'n/' : 'nb/') + tr[0]] : ['doc-ket-qua/3+' + tr[0]];
+        tr.slice(1).forEach((v, i) => out.push(0.04, (i === k - 1 && !small ? 'cb/' : 'c/') + v));
+        return small ? out.concat(0.06, 'b/' + P) : out.concat(0.1, 'n/' + P);
+      })],
+    [25, 29.4, P => `Lọ có độc chính là {y:lọ số ${P}}!`, P => vk('doc-ket-qua/4', P, () => (P > 10 ? ['doc-ket-qua/4', 0.05, 'n/' + P] : ['doc-ket-qua/4s', 0.05, 'so/' + P]))]
   ],
   sfx: P => [[0.6, 'whoosh'], ...[...Array(8)].map((_, k) => [3.35 + k * 0.12, bit(P, k) ? 'rblip' : 'gblip']),
     ...[...Array(8)].map((_, k) => [6 + k * 0.15, 'tick', 1 + k * 0.03]), ...[...Array(8)].map((_, k) => [EL(k), 'swish']),
@@ -232,7 +242,7 @@ SC.push({
       ctx.restore();
     });
   },
-  caps: [[0.6, 11.4, 'Chỉ 8 que và 1 lượt thử là tìm ra lọ độc trong 256 lọ: đó là sức mạnh của hệ nhị phân.']],
+  caps: [[0.6, 11.4, 'Tóm lại, chỉ cần 8 que và 1 lượt thử là tìm ra lọ độc trong 256 lọ. Đó là sức mạnh của hệ nhị phân!']],
   sfx: () => [...[0, 1, 2, 3].map(i => [0.3 + i * 0.6, 'pop', 0.9 + i * 0.1]), [3, 'chime']]
 });
 })();

@@ -1,0 +1,45 @@
+{
+  "mo-dau/0": "Hai trăm năm mươi sáu lọ nước, một lọ có độc. Làm sao tìm ra nó chỉ với tám que thử, trong đúng một lượt thử?",
+
+  "bai-toan/0": "Có hai trăm năm mươi sáu lọ nước lọc trông giống hệt nhau, nhưng chỉ đúng một lọ có độc.",
+  "bai-toan/1": "Ta có tám que thử. Nhỏ nước lên que rồi chờ: không độc thì que màu xanh, có độc thì que màu đỏ.",
+  "bai-toan/2": "Nếu thử riêng từng lọ thì cần tới hai trăm năm mươi lăm que, vì lọ cuối cùng tự suy ra được. Nhưng ta chỉ có tám que!",
+  "bai-toan/3": "Que cần thời gian mới hiện màu, nên ta muốn thử đúng một lượt: cả tám que cùng lúc.",
+
+  "vi-du-nho/0": "Thử bài toán nhỏ trước: tám lọ, đánh số từ không đến bảy, và ba que thử ghi giá trị bốn, hai, một.",
+  "vi-du-nho/1": "Mỗi số từ không đến bảy đều là tổng của vài số trong bốn, hai, một, và chỉ có đúng một cách viết.",
+  "vi-du-nho/2": "Nhỏ một giọt từ mỗi lọ lên các que có trong tổng của nó. Ví dụ, lọ năm bằng bốn cộng một, nên nhỏ lên que bốn và que một.",
+  "vi-du-nho/3": "Giả sử lọ năm có độc. Thử cả ba que cùng lúc rồi chờ: que bốn đỏ, que hai xanh, que một đỏ.",
+  "vi-du-nho/4": "Cộng giá trị các que đỏ: bốn cộng một bằng năm, đúng là lọ số năm! Mỗi lọ có một kiểu màu riêng, không lọ nào trùng.",
+
+  "vi-sao/0": "Vì sao tám que là đủ? Mỗi que chỉ có hai kết quả: xanh hoặc đỏ.",
+  "vi-sao/1": "Mỗi que thêm vào làm số kiểu màu gấp đôi: hai, bốn, tám, mười sáu, ba mươi hai, sáu mươi tư, một trăm hai mươi tám, hai trăm năm mươi sáu.",
+  "vi-sao/2": "Tám que cho hai mũ tám, tức là hai trăm năm mươi sáu kiểu màu khác nhau, vừa đúng bằng số lọ!",
+  "vi-sao/3": "Mỗi kiểu màu sẽ là mã riêng của đúng một lọ.",
+
+  "tam-que/0": "Đánh số các lọ từ không đến hai trăm năm mươi lăm. Ghi lên tám que các giá trị: một trăm hai mươi tám, sáu mươi tư, ba mươi hai, mười sáu, tám, bốn, hai, một.",
+  "tam-que/1": "Mỗi số là tổng của vài giá trị đó theo đúng một cách, đó là hệ nhị phân. Lọ mười ba bằng tám cộng bốn cộng một, nên nhỏ lên que tám, bốn, một.",
+  "tam-que/2": "Lọ hai trăm bằng một trăm hai mươi tám cộng sáu mươi tư cộng tám, nên nhỏ lên ba que đó. Còn lọ số không thì không nhỏ lên que nào.",
+  "tam-que/3": "Làm như vậy cho cả hai trăm năm mươi sáu lọ. Que một trăm hai mươi tám nhận giọt từ nửa dưới của lưới: các lọ từ một trăm hai mươi tám trở lên.",
+  "tam-que/4": "Mỗi que nhận giọt từ đúng một trăm hai mươi tám lọ, tạo thành các sọc. Que một nhận giọt từ mọi lọ số lẻ.",
+
+  "doc-ket-qua/0": "Thử cả tám que cùng một lúc rồi chờ. Que nào từng nhận giọt từ lọ độc sẽ chuyển sang màu đỏ.",
+  "doc-ket-qua/1": "Đọc từ trái sang phải: đỏ là một, xanh là không. Ta được mã:",
+  "doc-ket-qua/2": "Mỗi que cho biết lọ độc ở nửa nào, nên loại được một nửa số lọ: hai trăm năm mươi sáu, còn một trăm hai mươi tám, rồi sáu mươi tư, cuối cùng chỉ còn một.",
+  "doc-ket-qua/3": "Hoặc cộng nhanh giá trị các que đỏ:",
+  "doc-ket-qua/3@178": "Hoặc cộng nhanh giá trị các que đỏ: một trăm hai mươi tám cộng ba mươi hai cộng mười sáu cộng hai, bằng một trăm bảy mươi tám.",
+  "doc-ket-qua/3@0": "Không que nào đỏ: tổng bằng không, tức là lọ số không.",
+  "doc-ket-qua/3+8": "Hoặc cộng nhanh giá trị các que đỏ: tám",
+  "doc-ket-qua/3+4": "Hoặc cộng nhanh giá trị các que đỏ: bốn",
+  "doc-ket-qua/3+2": "Hoặc cộng nhanh giá trị các que đỏ: hai",
+  "doc-ket-qua/3+1": "Hoặc cộng nhanh giá trị các que đỏ: một",
+  "doc-ket-qua/4": "Lọ có độc chính là lọ số",
+  "doc-ket-qua/4@178": "Lọ có độc chính là lọ số một trăm bảy mươi tám!",
+  "doc-ket-qua/4s": "Lọ có độc chính là",
+
+  "luon-dung/0": "Que chỉ đỏ khi nhận giọt từ lọ độc, nên kiểu màu của tám que chính là mã của lọ độc.",
+  "luon-dung/1": "Không có hai lọ nào trùng mã, nên kết quả luôn chỉ ra đúng một lọ, kể cả khi cả tám que đều xanh.",
+  "luon-dung/2": "Tổng quát, nờ que phân biệt được hai mũ nờ lọ. Mười que là một nghìn không trăm hai mươi tư lọ, hai mươi que là hơn một triệu lọ!",
+
+  "tom-tat/0": "Tóm lại, chỉ cần tám que và một lượt thử là tìm ra lọ độc trong hai trăm năm mươi sáu lọ. Đó là sức mạnh của hệ nhị phân!"
+}

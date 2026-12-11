@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thử độc 256 lọ</title>
-<meta name="claude:search" content="Video hoạt hình 2D tiếng Việt giải thích câu đố tìm 1 lọ nước có độc trong 256 lọ chỉ bằng 8 que thử, que xanh là không độc, que đỏ là có độc. Người xem bấm phát, tua theo chương, đổi tốc độ và tự chọn lọ có độc để xem cách đọc kết quả bằng hệ nhị phân. Nền tối như bàn thí nghiệm với lưới 256 lọ thủy tinh đánh số và 8 que thử. Còn gọi là câu đố lọ độc, bài toán chuột thử rượu độc, mã nhị phân.">
+<meta name="claude:search" content="Video hoạt hình 2D tiếng Việt giải thích câu đố tìm 1 lọ nước có độc trong 256 lọ chỉ bằng 8 que thử, que xanh là không độc, que đỏ là có độc. Có giọng đọc tiếng Việt và phụ đề. Người xem bấm phát, tua theo chương, đổi tốc độ và tự chọn lọ có độc để xem cách đọc kết quả bằng hệ nhị phân. Nền tối như bàn thí nghiệm với lưới 256 lọ thủy tinh đánh số và 8 que thử. Còn gọi là câu đố lọ độc, bài toán chuột thử rượu độc, mã nhị phân.">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* VOICE everyday learning explainer: calm, clear, a little playful
@@ -81,6 +81,7 @@ h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-weight:700;letter-spacing
 .steps li{counter-increment:s}
 .steps li::before{content:"Bước " counter(s);display:block;color:var(--yellow);font-weight:700;font-size:14px;margin-bottom:4px}
 .note{color:var(--mute);margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.foot{color:var(--mute);font-size:14px;margin:20px 0 0}
 @media (max-width:960px){.steps ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.steps ol{grid-template-columns:minmax(0,1fr)}.seek{flex-basis:100%;order:-1}#mute span{display:none}}
@@ -91,7 +92,7 @@ h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-weight:700;letter-spacing
 <main class="wrap">
   <header class="top">
     <h1>Tìm 1 lọ độc trong 256 lọ chỉ với 8 que thử</h1>
-    <p class="lede">Video hoạt hình 2D, dài khoảng 3 phút. Que thử chuyển <b class="g">xanh</b> nếu nước không có độc và <b class="r">đỏ</b> nếu có độc. Mẹo nằm ở cách đánh số lọ theo hệ nhị phân, nhờ đó chỉ cần thử đúng một lượt.</p>
+    <p class="lede">Video hoạt hình 2D có lời đọc tiếng Việt, dài khoảng 3 phút. Que thử chuyển <b class="g">xanh</b> nếu nước không có độc và <b class="r">đỏ</b> nếu có độc. Mẹo nằm ở cách đánh số lọ theo hệ nhị phân, nhờ đó chỉ cần thử đúng một lượt.</p>
   </header>
 
   <section class="player" id="player" aria-label="Video">
@@ -145,8 +146,10 @@ h2{font-size:22px;line-height:1.2;margin:0 0 12px;font-weight:700;letter-spacing
     </ol>
     <p class="note">Vì sao đủ: mỗi que cho 2 kết quả, nên 8 que cho 2 × 2 × … × 2 = 2⁸ = 256 kiểu màu khác nhau, đúng bằng số lọ. Mỗi lọ có một mã riêng nên kết quả luôn chỉ ra đúng một lọ. Tổng quát, n que phân biệt được 2ⁿ lọ.</p>
   </section>
+  <p class="foot">Giọng đọc tổng hợp bằng Piper, giọng vi_VN-vais1000 (dữ liệu VAIS-1000, giấy phép CC BY 4.0). Phông chữ Be Vietnam Pro (SIL OFL).</p>
 </main>
 <script src="js/core.js"></script>
+<script src="js/voice-data.js"></script>
 <script src="js/scenes1.js"></script>
 <script src="js/scenes2.js"></script>
 <script src="js/engine.js"></script>

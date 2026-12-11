@@ -1,6 +1,6 @@
 # Video 2D: tìm 1 lọ độc trong 256 lọ bằng 8 que thử
 
-Video hoạt hình (1920×1080, 30 khung/giây, có hiệu ứng âm thanh, dài 2 phút 56 giây) giải thích câu đố:
+Video hoạt hình (1920×1080, 30 khung/giây, có giọng đọc tiếng Việt, phụ đề và hiệu ứng âm thanh, dài 3 phút 17 giây) giải thích câu đố:
 có 256 lọ nước lọc, đúng 1 lọ có độc, và 8 que thử. Que gặp nước có độc chuyển **đỏ**, không có độc thì **xanh**.
 
 ## Lời giải trong 4 bước
@@ -17,12 +17,16 @@ Vì sao đủ: mỗi que cho 2 kết quả, 8 que cho 2⁸ = 256 kiểu màu, đ
 | File | Nội dung |
 | --- | --- |
 | `thu-doc-256-lo.mp4` | Video đã xuất sẵn, mở được trên iPhone và Mac |
-| `index.html` | Trình phát tương tác: phát/tạm dừng, tua, chương, tốc độ, tự chọn lọ độc |
+| `index.html` | Trình phát tương tác: phát/tạm dừng, tua, chương, tốc độ, tự chọn lọ độc (lời đọc cũng đọc đúng số lọ đã chọn) |
 | `js/core.js` | Bảng màu, hàm vẽ lọ nước, que thử, giọt nước, đầu lâu, phụ đề nhiều màu |
 | `js/scenes1.js` | Cảnh 1–4: mở đầu, bài toán, ví dụ 8 lọ 3 que, cây nhị phân “vì sao 8 que là đủ” |
 | `js/scenes2.js` | Cảnh 5–8: 256 lọ và 8 que, thử và đọc kết quả, vì sao luôn đúng, tóm tắt |
-| `js/engine.js` | Dòng thời gian, hàm `render(T)` vẽ khung hình tại giây T, âm thanh tổng hợp bằng Web Audio |
+| `js/engine.js` | Dòng thời gian (tự kéo giãn từng đoạn cho vừa lời đọc), hàm `render(T)` vẽ khung hình tại giây T, hiệu ứng âm thanh bằng Web Audio, phát lời đọc |
 | `js/player.js` | Giao diện trình phát và móc nối để xuất MP4 |
+| `js/voice-data.js` | Vị trí và độ dài từng đoạn lời đọc (tạo tự động) |
+| `voice/script.json` | Lời đọc của từng câu phụ đề, số viết thành chữ |
+| `voice/narration.mp3`, `voice/numbers.mp3` | Giọng đọc đã tạo sẵn; `numbers.mp3` chứa mã nhị phân, các số và cụm từ để ghép câu theo lọ độc được chọn |
+| `voice/make_voice.py` | Script tạo lại giọng đọc bằng Piper |
 | `render.mjs` | Script xuất MP4 bằng Chromium (Playwright) + ffmpeg |
 | `fonts/` | Font Be Vietnam Pro (giấy phép SIL OFL, xem `fonts/OFL.txt`) |
 
@@ -37,6 +41,7 @@ python3 -m http.server 8000
 ```
 
 Phím tắt: Space phát/tạm dừng, ← → tua 5 giây, F toàn màn hình, M tắt tiếng.
+Lời đọc cần mở qua `http://` như trên (mở thẳng file `index.html` thì chỉ có hiệu ứng âm thanh).
 Thêm `?p=42` vào địa chỉ để chọn lọ độc số 42.
 
 ## Xuất lại MP4 trên Mac
@@ -50,3 +55,20 @@ node render.mjs                          # → thu-doc-256-lo.mp4 (lọ độc s
 node render.mjs --p 42 --out lo-42.mp4   # chọn lọ độc khác
 node render.mjs --preview 10,60,140      # chỉ lưu vài khung hình PNG vào preview/
 ```
+
+## Giọng đọc
+
+Giọng đọc được tạo bằng [Piper](https://github.com/OHF-Voice/piper1-gpl), giọng `vi_VN-vais1000-medium`
+(một giọng nữ miền Bắc, huấn luyện từ bộ dữ liệu VAIS-1000, giấy phép CC BY 4.0). Lời đọc nằm trong
+`voice/script.json`, mỗi dòng ứng với một câu phụ đề. Muốn sửa lời rồi tạo lại:
+
+```bash
+pip3 install piper-tts numpy
+# tải vi_VN-vais1000-medium.onnx và vi_VN-vais1000-medium.onnx.json từ
+# https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vais1000/medium
+python3 voice/make_voice.py --model ~/Downloads/vi_VN-vais1000-medium.onnx
+node render.mjs
+```
+
+Khi một câu đọc dài hơn khoảng thời gian dành cho nó, phần hình của đoạn đó tự chậm lại cho vừa,
+nên không cần chỉnh tay thời điểm các cảnh.

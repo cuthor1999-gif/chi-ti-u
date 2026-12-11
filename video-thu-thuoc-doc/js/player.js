@@ -1,4 +1,4 @@
-/* Trình phát: nút điều khiển, tua, chương, âm thanh, chọn lọ độc, và móc nối để xuất MP4. */
+/* Trình phát: nút điều khiển, tua, chương, âm thanh và lời đọc, chọn lọ độc, và móc nối để xuất MP4. */
 (() => {
 const V = window.V;
 const $ = id => document.getElementById(id);
@@ -9,9 +9,10 @@ let P = 178;
 try { const s = localStorage.getItem('thu-doc-p'); if (s !== null && /^\d+$/.test(s) && +s < 256) P = +s; } catch (e) {}
 if (qs.has('p')) P = Math.max(0, Math.min(255, parseInt(qs.get('p'), 10) || 0));
 V.P = P;
+V.build(P);
 
-let T = 0, playing = false, rate = 1, last = 0, dirty = true, muted = false;
-let ac = null, bus = null, cues = V.cues(P);
+let T = 0, playing = false, rate = 1, last = 0, dirty = true, muted = false, poster = false;
+let ac = null, bus = null, srcs = [], cues = V.cues(P), vcues = V.vcues(P);
 const fmt = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 // ---------- kích thước canvas ----------
@@ -58,18 +59,38 @@ function loop(now) {
 }
 
 // ---------- âm thanh ----------
-function stopSound() { if (bus) { try { bus.disconnect(); } catch (e) {} bus = null; } }
+// lời đọc: tải và giải mã các file mp3 mà lọ độc đang chọn cần đến
+const vbufs = {}, vload = {};
+function loadVoice() {
+  if (!V.VOICE || !window.fetch) return Promise.resolve();
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC) return Promise.resolve();
+  const need = [...new Set(vcues.map(c => c.f))];
+  return Promise.all(need.map(f => vload[f] || (vload[f] = fetch(V.VOICE.files[f])
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(ab => new Promise((ok, no) => { const p = new OAC(1, 1, 44100).decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); }))
+    .then(b => { vbufs[f] = b; if (playing) startSound(); })
+    .catch(() => {}))));
+}
+function stopSound() {
+  srcs.forEach(x => { try { x.stop(); } catch (e) {} }); srcs = [];
+  if (bus) { try { bus.out.disconnect(); } catch (e) {} bus = null; }
+}
 function startSound() {
   stopSound();
   if (muted || !ac) return;
   bus = V.makeBus(ac);
-  V.schedule(ac, bus, cues, T, rate, ac.currentTime + 0.03);
+  const at = ac.currentTime + 0.03;
+  V.schedule(ac, bus, cues, T, rate, at);
+  srcs = V.scheduleVoice(ac, bus, vcues, vbufs, T, rate, at);
 }
 function play() {
-  if (T >= V.TOTAL - 0.05) T = 0;
+  if (poster || T >= V.TOTAL - 0.05) T = 0; // khung hình đại diện ở giây 3,2 nhưng bấm phát thì xem từ đầu
+  poster = false;
   try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone: vẫn có tiếng khi gạt nút im lặng
     if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); }
-    if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+    if (ac && ac.state === 'suspended') ac.resume().then(() => { if (playing) startSound(); }, () => {});
   } catch (e) { ac = null; }
   playing = true; last = performance.now();
   startSound();
@@ -81,14 +102,13 @@ function pause() {
   playBtn.setAttribute('aria-label', 'Phát'); playBtn.dataset.state = 'play';
   dirty = true;
 }
-function seek(t) { T = Math.max(0, Math.min(V.TOTAL, t)); if (playing) startSound(); dirty = true; }
-V.player = { seek, play, pause, get t() { return T; } };
+function seek(t) { poster = false; T = Math.max(0, Math.min(V.TOTAL, t)); if (playing) startSound(); dirty = true; }
+V.player = { seek, play, pause, get t() { return T; }, get voice() { return Object.keys(vbufs); } };
 
 // ---------- nút điều khiển ----------
 playBtn.addEventListener('click', () => (playing ? pause() : play()));
 bigBtn.addEventListener('click', play);
 cv.addEventListener('click', () => (playing ? pause() : play()));
-seekEl.max = V.TOTAL;
 seekEl.addEventListener('input', () => seek(+seekEl.value));
 $('speed').addEventListener('change', e => { rate = +e.target.value; if (playing) startSound(); });
 const muteBtn = $('mute');
@@ -114,11 +134,15 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- chương ----------
-const chapters = $('chapters');
-chapters.innerHTML = V.SCENES.map(s => `<li><button type="button" data-id="${s.id}" data-t="${s.start}"><span>${esc(s.name)}</span><span class="t">${fmt(s.start)}</span></button></li>`).join('');
+// độ dài từng cảnh phụ thuộc lời đọc, nên dựng lại khi đổi lọ độc
+const chapters = $('chapters'), marks = $('marks');
+function layout() {
+  seekEl.max = V.TOTAL;
+  chapters.innerHTML = V.SCENES.map(s => `<li><button type="button" data-id="${s.id}" data-t="${s.start}"><span>${esc(s.name)}</span><span class="t">${fmt(s.start)}</span></button></li>`).join('');
+  marks.innerHTML = V.SCENES.slice(1).map(s => `<i style="left:${(s.start / V.TOTAL) * 100}%"></i>`).join('');
+}
+layout();
 chapters.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { seek(+b.dataset.t + 0.01); if (!playing) play(); } });
-const marks = $('marks');
-marks.innerHTML = V.SCENES.slice(1).map(s => `<i style="left:${(s.start / V.TOTAL) * 100}%"></i>`).join('');
 
 // ---------- tự chọn lọ độc ----------
 const pIn = $('p'), padsEl = $('pads'), sumEl = $('sum'), binEl = $('bin');
@@ -132,7 +156,8 @@ function showP() {
   binEl.textContent = `Mã nhị phân của lọ ${P}: ${V.code(P)}. Đọc từ trái sang phải, đỏ là 1, xanh là 0.`;
 }
 function setP(n) {
-  P = Math.max(0, Math.min(255, n | 0)); V.P = P; cues = V.cues(P);
+  P = Math.max(0, Math.min(255, n | 0)); V.P = P; V.build(P); cues = V.cues(P); vcues = V.vcues(P);
+  T = Math.min(T, V.TOTAL); layout(); loadVoice();
   try { localStorage.setItem('thu-doc-p', String(P)); } catch (e) {}
   showP(); if (playing) startSound(); dirty = true;
 }
@@ -146,8 +171,9 @@ const ready = Promise.race([
   Promise.all(['500', '600', '700', '800'].map(w => document.fonts.load(`${w} 40px "Be Vietnam Pro"`, 'Lọ độc ạ 0123'))).then(() => document.fonts.ready),
   new Promise(r => setTimeout(r, 2500))
 ]).catch(() => {});
+const voiceReady = ready.then(loadVoice);
 ready.then(() => {
-  T = EXPORT ? 0 : 3.2; dirty = true;
+  T = EXPORT ? 0 : 3.2; poster = !EXPORT; dirty = true;
   if (!EXPORT) requestAnimationFrame(loop);
 });
 
@@ -155,6 +181,6 @@ ready.then(() => {
 window.__video = {
   ready, fps: 30, get total() { return V.TOTAL; },
   frame(t) { V.render(ctx, t, { P, captions: true }); return cv.toDataURL('image/png'); },
-  wav() { return V.renderWav(P); }
+  wav() { return voiceReady.then(() => V.renderWav(P, vbufs)); }
 };
 })();

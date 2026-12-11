@@ -22,7 +22,7 @@ const OUT = path.resolve(args.out || path.join(DIR, 'thu-doc-256-lo.mp4'));
 const P = Math.max(0, Math.min(255, parseInt(args.p ?? 178, 10) || 0));
 const FPS = +(args.fps || 30);
 const WORKERS = +(args.workers || Math.max(1, Math.min(4, os.cpus().length - 1)));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 
 // máy chủ tĩnh nhỏ để trang tải được font và các file js
 const server = http.createServer((req, res) => {
