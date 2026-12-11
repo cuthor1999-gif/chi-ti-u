@@ -4,3 +4,4 @@ frames/
 # render outputs: keep only the finished video
 out/*
 !out/raptor3_9x16_25s.mp4
+!out/raptor3_9x16_25s_cho-long-tieng.mp4

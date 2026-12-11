@@ -6,6 +6,11 @@ Không dùng ảnh, footage hay nhạc có sẵn.
 
 **Thành phẩm:** [`out/raptor3_9x16_25s.mp4`](out/raptor3_9x16_25s.mp4) (1080×1920, 30 fps, H.264 + AAC 256 kb/s, −14 LUFS).
 
+**Lời thoại:** [`loi-thoai/loi-thoai.md`](loi-thoai/loi-thoai.md) (kịch bản và cách thêm giọng đọc),
+[`loi-thoai/loi-thoai.srt`](loi-thoai/loi-thoai.srt) (11 câu có mốc thời gian), và
+[`out/raptor3_9x16_25s_cho-long-tieng.mp4`](out/raptor3_9x16_25s_cho-long-tieng.mp4): bản đã hạ nền ở những đoạn có lời,
+để thêm giọng đọc vào.
+
 ## Kịch bản
 
 | Thời gian | Nội dung |
@@ -35,7 +40,7 @@ npm run render    # out/raptor3_9x16_25s.mp4 (1–2 phút)
   `http://localhost:8000/src/index.html`. Phím Space hoặc bấm chuột để phát/dừng, phím ←/→ để tua 1 giây.
   Thêm `?t=12.5` vào URL để dừng ở giây 12,5.
 - **Ảnh tĩnh để kiểm tra:** `node render.mjs --stills 2.7,16.8` ghi ra `out/stills/`.
-- **Chỉ sửa âm thanh:** `npm run audio && node render.mjs --mux-only` (không render lại hình).
+- **Chỉ sửa âm thanh hoặc lời thoại:** `npm run audio && node render.mjs --mux-only` (không render lại hình).
 
 ## Cấu trúc
 
@@ -43,6 +48,7 @@ npm run render    # out/raptor3_9x16_25s.mp4 (1–2 phút)
   nên lần render nào cũng cho cùng kết quả. File gồm camera keyframe, dòng nhiên liệu, bơm, buồng đốt
   và luồng phụt có "kim cương sốc".
 - `audio.py`: tiếng động cơ, hiệu ứng, nhạc nền 120 BPM. Phần master đưa âm lượng về −14 LUFS, đỉnh khoảng −2 dBTP.
+  Nếu có `loi-thoai/loi-thoai.srt`, file này tạo thêm bản nền hạ âm lượng đúng những đoạn có lời.
 - `render.mjs`: Playwright chụp từng khung hình (3 luồng song song), ffmpeg ghép thành MP4.
 
 ## Số liệu

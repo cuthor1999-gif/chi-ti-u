@@ -3,6 +3,7 @@
 //
 //   node render.mjs                     full video  -> out/raptor3_9x16_25s.mp4 (muxes out/audio.m4a if present)
 //   node render.mjs --mux-only          only re-mux out/video_noaudio.mp4 with a new out/audio.m4a
+//                                       (and out/audio_cho-long-tieng.m4a -> ..._cho-long-tieng.mp4)
 //   node render.mjs --stills 0.4,8.5    still PNGs  -> out/stills/t_0.40.png ...
 //   options: --fps 30  --workers 3  --from 0  --to 25  --frames-dir <dir>
 //
@@ -14,8 +15,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// CommonJS resolution so a globally installed playwright (NODE_PATH) is found too
-const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
   if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]);
@@ -27,21 +26,33 @@ const OUT = path.join(ROOT, 'out');
 const FRAMES = path.resolve(args['frames-dir'] || path.join(ROOT, 'frames'));
 fs.mkdirSync(OUT, { recursive: true });
 
-// put the soundtrack from audio.py (out/audio.m4a, already AAC) on the silent video, no re-encode
+// put the soundtracks from audio.py (already AAC) on the silent video, no re-encode:
+// the finished mix, and the bed with room for a voice-over (if loi-thoai/loi-thoai.srt exists)
 function muxAudio() {
   const silent = path.join(OUT, 'video_noaudio.mp4');
-  const audio = path.join(OUT, 'audio.m4a');
-  if (!fs.existsSync(audio)) return console.log('wrote', silent, '(no out/audio.m4a yet – run: python3 audio.py)');
-  const final = path.join(OUT, 'raptor3_9x16_25s.mp4');
-  const mux = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', silent, '-i', audio,
-    '-map', '0:v', '-map', '1:a', '-c', 'copy', '-shortest', '-movflags', '+faststart', final], { stdio: 'inherit' });
-  if (mux.status !== 0) throw new Error('ffmpeg mux failed');
-  console.log('wrote', final);
+  const done = path.join(OUT, 'raptor3_9x16_25s.mp4');
+  if (!fs.existsSync(silent) && fs.existsSync(done)) {   // fresh clone: reuse the committed video stream
+    if (spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', done, '-map', '0:v', '-c', 'copy', silent], { stdio: 'inherit' }).status !== 0)
+      throw new Error('ffmpeg could not extract the video stream');
+  }
+  const pairs = [['audio.m4a', 'raptor3_9x16_25s.mp4'], ['audio_cho-long-tieng.m4a', 'raptor3_9x16_25s_cho-long-tieng.mp4']];
+  if (!fs.existsSync(path.join(OUT, pairs[0][0]))) return console.log('wrote', silent, '(no out/audio.m4a yet – run: python3 audio.py)');
+  for (const [a, v] of pairs) {
+    if (!fs.existsSync(path.join(OUT, a))) continue;
+    const final = path.join(OUT, v);
+    const mux = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', silent, '-i', path.join(OUT, a),
+      '-map', '0:v', '-map', '1:a', '-c', 'copy', '-shortest', '-movflags', '+faststart', final], { stdio: 'inherit' });
+    if (mux.status !== 0) throw new Error('ffmpeg mux failed');
+    console.log('wrote', final);
+  }
 }
 if (args['mux-only']) {
   muxAudio();
   process.exit(0);
 }
+
+// CommonJS resolution so a globally installed playwright (NODE_PATH) is found too
+const { chromium } = createRequire(import.meta.url)('playwright');
 
 // tiny static server (fonts do not load reliably from file://)
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };

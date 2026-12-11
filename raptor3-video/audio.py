@@ -4,10 +4,14 @@
 Writes out/audio.wav (mastered to about -14 LUFS, true peak about -2 dBTP) and its AAC encode
 out/audio.m4a, which render.mjs muxes into the final MP4, plus out/audio_raw.wav (the unmastered
 mix, for comparison).
+
+If loi-thoai/loi-thoai.srt exists it also writes out/audio_cho-long-tieng.(wav|m4a): the same mix
+with music and effects ducked wherever a narration line is spoken, ready for a voice-over.
 Events are placed on the same timeline as src/scene.js.
 """
 import json
 import os
+import re
 import subprocess
 
 import numpy as np
@@ -445,16 +449,50 @@ def limit(x, ceil_db, look=0.004, release_db_s=45.0):
     return x * 10 ** (-gr / 20), gr
 
 
-music = reverb(tame(mus.x, 2.8), 0.22) * 3.1
-fx = reverb(sfx.x + tame(rb.x, 1.9) + tame(hb.x, 2.2), 0.18)
-duck = np.interp(T, [0, 15.9, 16.0, 17.8, 18.2, 21.9, 22.0, 24.0, 25], [1, 1, 0.65, 0.65, 1, 1, 0.75, 0.85, 0.85])
-mix = fx + music * duck
-mix = np.vstack([hp(mix[0], 38, 3), hp(mix[1], 38, 3)])
-mix = tame(mix, 2.5, 0.05)                               # soft clipper ahead of the limiter
-# band-limit to 16 kHz before the true-peak limiter: otherwise the AAC encoder's own low-pass
-# rebuilds the clipped peaks and the encoded file overshoots by 2-4 dB
-mix = signal.sosfiltfilt(signal.butter(8, 16000, 'low', fs=SR, output='sos'), mix, axis=1)
-mix *= np.interp(T, [0, 24.55, 25.0], [1, 1, 0])        # matches the visual fade-out
+def srt_cues(path):
+    """[(start, end, text)] from an .srt file"""
+    cues = []
+    for block in re.split(r'\n\s*\n', open(path, encoding='utf-8-sig').read().replace('\r\n', '\n').strip()):
+        lines = block.strip().split('\n')
+        m = re.match(r'(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)', lines[1] if len(lines) > 1 else '')
+        if m:
+            v = [int(x) for x in m.groups()]
+            cues.append((v[0] * 3600 + v[1] * 60 + v[2] + v[3] / 1000, v[4] * 3600 + v[5] * 60 + v[6] + v[7] / 1000,
+                         ' '.join(lines[2:])))
+    return cues
+
+
+def voice_env(cues, pre=0.15, post=0.25, ramp=0.25):
+    """0..1: 1 while a line is spoken (plus pre/post roll), raised-cosine ramps; gaps shorter than
+    pre + post merge, so the bed does not pump up between lines"""
+    m = np.zeros(N)
+    for a, b, _ in cues:
+        m[max(0, int((a - pre) * SR)):min(N, int((b + post) * SR))] = 1
+    w = np.hanning(int(ramp * SR))
+    return np.clip(signal.fftconvolve(m, w / w.sum(), mode='same'), 0, 1)
+
+
+# how far each bus drops under the narration (dB); impacts drop least so the hits still land
+DUCK_DB = dict(music=-10, roar=-9, sfx=-6, hits=-4)
+
+
+def build_mix(vo=None):
+    """pre-master stereo mix; vo = narration envelope from voice_env() to duck under, or None"""
+    v = np.zeros(N) if vo is None else vo
+    g = lambda db: 10 ** (db * v / 20)
+    music = reverb(tame(mus.x, 2.8) * g(DUCK_DB['music']), 0.22) * 3.1
+    fx = reverb(sfx.x * g(DUCK_DB['sfx']) + tame(rb.x, 1.9) * g(DUCK_DB['roar']) + tame(hb.x, 2.2) * g(DUCK_DB['hits']), 0.18)
+    duck = np.interp(T, [0, 15.9, 16.0, 17.8, 18.2, 21.9, 22.0, 24.0, 25], [1, 1, 0.65, 0.65, 1, 1, 0.75, 0.85, 0.85])
+    x = fx + music * duck
+    x = np.vstack([hp(x[0], 38, 3), hp(x[1], 38, 3)])
+    x = tame(x, 2.5, 0.05)                               # soft clipper ahead of the limiter
+    # band-limit to 16 kHz before the true-peak limiter: otherwise the AAC encoder's own low-pass
+    # rebuilds the clipped peaks and the encoded file overshoots by 2-4 dB
+    x = signal.sosfiltfilt(signal.butter(8, 16000, 'low', fs=SR, output='sos'), x, axis=1)
+    return x * np.interp(T, [0, 24.55, 25.0], [1, 1, 0])  # matches the visual fade-out
+
+
+mix = build_mix()
 
 os.makedirs(OUT_DIR, exist_ok=True)
 wavfile.write(os.path.join(OUT_DIR, 'audio_raw.wav'), SR, (mix / np.max(np.abs(mix)) * 0.95 * 32767).T.astype(np.int16))
@@ -479,12 +517,31 @@ def measure(path):
     return json.loads(p.stderr[p.stderr.rindex('{'):p.stderr.rindex('}') + 1])
 
 
-# AAC for the MP4. ffmpeg's native encoder re-synthesizes dense noise (perceptual noise substitution,
-# TNS) with far higher peaks than the source, so both are off; 256 kb/s keeps the peaks within ~0.5 dB.
-m4a = os.path.join(OUT_DIR, 'audio.m4a')
-subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', final, '-c:a', 'aac', '-b:a', '256k',
-                '-aac_pns', '0', '-aac_tns', '0', m4a], check=True)
+def to_aac(wav):
+    """AAC for the MP4. ffmpeg's native encoder re-synthesizes dense noise (perceptual noise
+    substitution, TNS) with far higher peaks than the source, so both are off; 256 kb/s keeps the
+    peaks within ~0.5 dB of the WAV."""
+    m4a = wav[:-4] + '.m4a'
+    subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', wav, '-c:a', 'aac', '-b:a', '256k',
+                    '-aac_pns', '0', '-aac_tns', '0', m4a], check=True)
+    return m4a
+
+
+m4a = to_aac(final)
 m, a = measure(final), measure(m4a)
 print(f"wrote {final}: {m['input_i']} LUFS (own meter {li:.2f}), true peak {m['input_tp']} dBTP, "
       f"LRA {m['input_lra']}, gain {gain:+.1f} dB, max limiting {gr.max():.1f} dB")
 print(f"wrote {m4a}: {a['input_i']} LUFS, true peak {a['input_tp']} dBTP after AAC encoding")
+
+# bed for a voice-over: same master gain, so everything between the lines sounds exactly as above
+SRT = os.path.join(ROOT, 'loi-thoai', 'loi-thoai.srt')
+if os.path.exists(SRT):
+    cues = srt_cues(SRT)
+    vo = voice_env(cues)
+    yv, grv = limit(build_mix(vo) * 10 ** (gain / 20), CEIL)
+    bed = os.path.join(OUT_DIR, 'audio_cho-long-tieng.wav')
+    wavfile.write(bed, SR, np.clip(yv.T * 32767, -32767, 32767).astype(np.int16))
+    bm4a = to_aac(bed)
+    b = measure(bm4a)
+    print(f"wrote {bm4a}: {len(cues)} lines, ducked {np.mean(vo > 0.5) * 100:.0f}% of the time, "
+          f"{b['input_i']} LUFS, true peak {b['input_tp']} dBTP")
