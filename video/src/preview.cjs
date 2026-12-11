@@ -1,4 +1,5 @@
 // Xuất một vài khung hình để xem thử: node preview.cjs <thư-mục-ra> t1 t2 ...
+// (TIMING=build/timing.json node preview.cjs ... -> xem theo lịch có lời thuyết minh; t = thời gian video)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +10,7 @@ const path = require('path');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  if (process.env.TIMING) await page.addInitScript({ content: `window.TIMING = ${fs.readFileSync(process.env.TIMING, 'utf8')};` });
   page.on('console', (m) => console.log('console:', m.text()));
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto('file://' + path.resolve(__dirname, 'index.html'));

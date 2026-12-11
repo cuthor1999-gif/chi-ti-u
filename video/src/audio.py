@@ -2,18 +2,20 @@
 """Tổng hợp toàn bộ âm thanh cho video "Động cơ 2 kỳ".
 
 Nhạc nền (112 BPM) + tiếng máy / tiếng nổ + hiệu ứng UI, đồng bộ với build/timeline.json
-(do render.cjs xuất từ chính hoạt hình).  Dùng: python3 audio.py timeline.json out.wav
+(do render.cjs xuất từ chính hoạt hình).  Dùng: python3 audio.py timeline.json out.wav [voice.wav]
+voice.wav (tuỳ chọn, do narration.py tạo): lời thuyết minh; nhạc & hiệu ứng tự hạ xuống khi có giọng.
 """
 import json
 import sys
 import wave
 
 import numpy as np
-from scipy import signal
+from scipy import ndimage, signal
 
 SR = 44100
 tl = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
+VOICE = sys.argv[3] if len(sys.argv) > 3 else None
 DUR = tl['duration']
 N = int((DUR + 0.3) * SR)
 rng = np.random.default_rng(2026)
@@ -22,6 +24,18 @@ theta = np.array(tl['theta'])
 TT = np.arange(len(theta)) * 0.01
 BANGS = [b['t'] for b in tl['bangs']]
 CUES = tl['cues']
+MK = tl.get('marks') or {}
+
+
+def mark(k, default):
+    """Mốc cảnh (giây video) do anim.js xuất; bản cũ không có thì dùng giờ gốc."""
+    v = MK.get(k)
+    return default if v is None else v
+
+
+T_BREAK1, T_RISE1, T_BREAK2, T_RISE2 = mark('break1', 15.2), mark('rise1', 15.65), mark('break2', 32.4), mark('rise2', 32.45)
+T_EX0, T_EX1, T_RECAP = mark('explain0', 15.0), mark('explain1', 35.0), mark('recap', 35.0)
+T_PUTT_SOFT, T_OHAT_END, T_OUTRO = mark('puttSoft', 41.4), mark('ohatEnd', 41.5), mark('outro', 50.5)
 
 
 def crossings(level, lo=0.0, hi=1e9):
@@ -352,9 +366,9 @@ B = 60.0 / 112.0
 CH = [[57, 60, 64, 69], [53, 57, 60, 65], [55, 60, 64, 67], [55, 59, 62, 67]]   # Am F C G
 BASS = [33, 29, 36, 31]
 KICK, CLAP, HAT, OHAT, CRASH = kick(), clap(), hat(), hat(True), crash()
-bang1 = min(BANGS, key=lambda b: abs(b - 17.7))
-bang2 = min(BANGS, key=lambda b: abs(b - 34.0))
-FINAL = bang2 + 36 * B          # ≈ 53.27 s, trùng nhịp với chữ "LƯU LẠI"
+bang1 = mark('bang1', min(BANGS, key=lambda b: abs(b - 17.7)))
+bang2 = mark('bang2', min(BANGS, key=lambda b: abs(b - 34.0)))
+FINAL = mark('final', bang2 + 36 * B)   # trùng nhịp với chữ "LƯU LẠI" (bản gốc ≈ 53.27 s)
 END = DUR
 
 arp_bus = np.zeros((2, N))
@@ -400,20 +414,20 @@ def section(g0, t0, t1, drums=True, clap_on=True, bass=True, arp=True, arp16=Tru
                 place(arp_bus, ts, pluck(notes[idx], bright), 0.9, pan=0.35 if s % 2 else -0.35)
 
 
-section(3.0, 3.0, 15.2, drum_from=3.0 + 4 * B, clap_from=3.0 + 12 * B, arp16=False, pad_cut=1500)
-section(3.0, 15.2, bang1, drums=False, bass=False, arp=False, pad_cut=550)
-section(bang1, bang1, 32.4, ohat=False, pad_cut=2000)
-section(bang1, 32.4, bang2, drums=False, bass=False, arp=False, pad_cut=550, pad=False)
-section(bang2, bang2, 35.0, pad_cut=2000)
-section(bang2, 35.0, 41.5, ohat=True, pad_cut=2600, bright=1.4)
-section(bang2, 41.5, FINAL, pad_cut=2000)
+section(3.0, 3.0, T_BREAK1, drum_from=3.0 + 4 * B, clap_from=3.0 + 12 * B, arp16=False, pad_cut=1500)
+section(3.0, T_BREAK1, bang1, drums=False, bass=False, arp=False, pad_cut=550)
+section(bang1, bang1, T_BREAK2, ohat=False, pad_cut=2000)
+section(bang1, T_BREAK2, bang2, drums=False, bass=False, arp=False, pad_cut=550, pad=False)
+section(bang2, bang2, T_RECAP, pad_cut=2000)
+section(bang2, T_RECAP, T_OHAT_END, ohat=True, pad_cut=2600, bright=1.4)
+section(bang2, T_OHAT_END, FINAL, pad_cut=2000)
 # pad riêng cho đoạn break 2 (giữ hợp âm cuối)
-place(pad_bus, 32.4, pad_chord(CH[3], bang2 - 32.4, 600, att=0.2))
+place(pad_bus, T_BREAK2, pad_chord(CH[3], bang2 - T_BREAK2, 600, att=0.2))
 # hợp âm kết + đuôi
 place(pad_bus, FINAL, pad_chord([45, 57, 60, 64, 71], END - FINAL + 0.2, 2600, att=0.01, rel=1.6), 1.6)
 place(music, FINAL, KICK, 1.0)
 place(music, FINAL, CRASH, 1.4)
-for tc in (3.0, bang1, bang2, 50.5):
+for tc in (3.0, bang1, bang2, T_OUTRO):
     place(music, tc, CRASH, 1.0)
 
 # lọc mở dần cho pad đoạn intro (3s → 6s)
@@ -477,29 +491,29 @@ for c in CUES:
         place(sfx, t, bonk(), 1.0)
 
 # tia lửa bugi + nổ lớn (đoạn giải thích)
-for ts in crossings(337.5, 15.0, 35.0):
+for ts in crossings(337.5, T_EX0, T_EX1):
     place(sfx, ts, zap(0.8), 0.9)
-for tr_, dur in ((15.65, bang1 - 15.65), (32.45, bang2 - 32.45)):
+for tr_, dur in ((T_RISE1, bang1 - T_RISE1), (T_RISE2, bang2 - T_RISE2)):
     place(sfx, tr_, riser(dur), 0.55)
 for tb in (bang1, bang2):
     place(sfx, tb - 0.01, boom(1.15), 1.0)
 
 # dòng khí: xả, quét, nạp (chỉ trong đoạn giải thích)
-for te in crossings(96, 15.0, 35.0):
+for te in crossings(96, T_EX0, T_EX1):
     n = int(1.4 * SR)
     t = tt(n)
     place(sfx, te, lp(noise(n), 1600) * np.exp(-t * 2.6) * np.minimum(1, t / 0.02) * 0.32, 1.0, pan=0.4)
-for te in crossings(119, 15.0, 35.0):
+for te in crossings(119, T_EX0, T_EX1):
     place(sfx, te, stereo_pan_sweep(whoosh(1.6, 600, 2600, 900), -0.4, 0.3), 0.45)
-for te in crossings(291, 15.0, 35.0):
+for te in crossings(291, T_EX0, T_EX1):
     n = int(2.3 * SR)
     u = tt(n) / 2.3
     place(sfx, te, svf_bp(noise(n), 900 + 1400 * np.sin(np.pi * u), q=1.6) * np.sin(np.pi * u) ** 1.2 * 0.35, 1.0, pan=0.35)
 
 # tiếng máy đều đặn (tóm tắt → hết): mỗi lần nổ một tiếng "pụt", trùng nhịp nhạc
 for tb in BANGS:
-    if 35.0 < tb < END - 0.2:
-        g = 0.42 if tb < 41.4 else 0.24
+    if T_RECAP < tb < END - 0.2:
+        g = 0.42 if tb < T_PUTT_SOFT else 0.24
         place(sfx, tb - 0.004, putt(g), 1.0, pan=0.1)
 
 # ---------------------------------------------------------------- ducking + mix
@@ -516,13 +530,53 @@ fo = np.clip((END - tt(N)) / 1.6, 0, 1) ** 1.5
 music *= fo
 sfx *= np.clip((END + 0.2 - tt(N)) / 0.6, 0, 1)
 
-mix = music * 0.62 + reverb(sfx, 0.12) * 0.9
+bed_m, bed_s = music * 0.62, reverb(sfx, 0.12) * 0.9
+mix = bed_m + bed_s
+
+# ---------------------------------------------------------------- lời thuyết minh
+if VOICE:
+    with wave.open(VOICE) as w:
+        assert w.getframerate() == SR and w.getnchannels() == 1
+        v = np.frombuffer(w.readframes(w.getnframes()), np.int16) / 32768.0
+    voice = np.zeros(N)
+    voice[:min(N, len(v))] = v[:N]
+    # phát hiện chỗ có giọng (200 khung/giây), lấp khoảng nghỉ ngắn giữa các từ, bắt đầu hạ nhạc sớm 60 ms
+    hop = SR // 200
+    nb = N // hop
+    e = np.sqrt(np.mean(voice[:nb * hop].reshape(nb, hop) ** 2, axis=1))
+    act = e > np.max(e) * 10 ** (-38 / 20)
+    act = ndimage.binary_closing(act, structure=np.ones(70))
+    act = np.roll(act, -12)
+    act[-12:] = False
+
+    def duck_curve(depth_db, att=0.06, rel=0.45):
+        tgt = np.where(act, 10 ** (-depth_db / 20), 1.0)
+        out, g = np.empty(nb), 1.0
+        ka, kr = 1 - np.exp(-1 / (att * 200)), 1 - np.exp(-1 / (rel * 200))
+        for i in range(nb):
+            g += (tgt[i] - g) * (ka if tgt[i] < g else kr)
+            out[i] = g
+        return np.interp(np.arange(N), (np.arange(nb) + 0.5) * hop, out)
+
+    dm, ds = duck_curve(9.0), duck_curve(4.5)
+    vroom = make_ir(0.9, 0.11, 6500, seed=7)
+    vst = np.vstack([voice, voice])
+    vst = vst + 0.07 * np.vstack([signal.fftconvolve(voice, vroom[0])[:N], signal.fftconvolve(voice, vroom[1])[:N]])
+    bed = bed_m * dm + bed_s * ds
+    on = np.repeat(act, hop)[:N]
+    on = np.concatenate([on, np.zeros(N - len(on), bool)])
+    rms = lambda x: np.sqrt(np.mean(x[:, on] ** 2)) + 1e-9
+    gv = rms(bed) * 10 ** (10 / 20) / rms(vst)      # giọng cao hơn nền nhạc (đã hạ) ~10 dB
+    mix = bed + vst * gv
+    print(f"voice: {on.mean() * 100:.0f}% thời lượng, gain {20 * np.log10(gv):+.1f} dB, nhạc -9 dB / hiệu ứng -4.5 dB khi có giọng")
+
 mix = hp(mix, 25, 2)
 pk = np.max(np.abs(mix))
 mix = np.tanh(mix / pk * 1.35) / np.tanh(1.35) * 0.97
 
-print(f"bang1={bang1:.3f} bang2={bang2:.3f} final={FINAL:.3f} peak_before={pk:.3f}")
-for name, a0, a1 in (('hook', 0, 3), ('title', 3, 6), ('explain', 6, 35), ('recap', 35, 41.5), ('pros', 41.5, 50.5), ('outro', 50.5, 55.5)):
+print(f"bang1={bang1:.3f} bang2={bang2:.3f} final={FINAL:.3f} end={END:.3f} peak_before={pk:.3f}")
+for name, a0, a1 in (('hook', 0, 3), ('title', 3, 6), ('explain', 6, T_RECAP), ('recap', T_RECAP, T_OHAT_END),
+                     ('pros', T_OHAT_END, T_OUTRO), ('outro', T_OUTRO, END)):
     seg = mix[:, int(a0 * SR):int(a1 * SR)]
     print(f"  {name:8s} rms={20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9):6.1f} dBFS  peak={20 * np.log10(np.max(np.abs(seg)) + 1e-9):5.1f}")
 

@@ -1,10 +1,29 @@
 'use strict';
 /* =====================================================================
    ĐỘNG CƠ 2 KỲ — video giải thích 2D (1080x1920, 30 fps, ~55 s)
-   window.renderFrame(t)  : vẽ 1 khung hình tại thời điểm t (giây)
-   window.exportTimeline(): danh sách sự kiện (tiếng nổ, cue) cho phần âm thanh
+   window.renderFrame(t)  : vẽ 1 khung hình tại thời điểm t (giây, thời gian video)
+   window.exportTimeline(): danh sách sự kiện (tiếng nổ, cue) cho phần âm thanh (thời gian video)
    ===================================================================== */
-const W = 1080, H = 1920, FPS = 30, DUR = 55.5;
+const W = 1080, H = 1920, FPS = 30;
+/* Lịch thời gian khi có lời thuyết minh: build/timing.json (narration.py tạo, render.cjs nạp vào
+   window.TIMING). Không có thì giữ nguyên bản gốc 55.5 s. */
+const TIMING = window.TIMING || {};
+const DUR = TIMING.durA || 55.5;                          // độ dài theo thời gian hoạt hình
+const OUT_Q = TIMING.outroQ || 52.7, OUT_CTA = TIMING.outroCta || 53.3;
+const FADE0 = TIMING.fade0 || 55.1, FADE1 = TIMING.fade1 || 55.5;
+// time-warp: các điểm [giây video, giây hoạt hình]; độ dốc < 1 = hình chậm lại cho kịp lời đọc
+const WARP = TIMING.warp && TIMING.warp.length ? TIMING.warp : [[0, 0]];
+function warpMap(x, src, dst) {
+  let i = 0;
+  while (i < WARP.length - 1 && WARP[i + 1][src] <= x) i++;
+  if (i === WARP.length - 1) return WARP[i][dst] + (x - WARP[i][src]);
+  const p = WARP[i], q = WARP[i + 1];
+  return p[dst] + ((q[dst] - p[dst]) * (x - p[src])) / (q[src] - p[src]);
+}
+const animT = (v) => warpMap(v, 0, 1);    // video -> hoạt hình
+const videoT = (a) => warpMap(a, 1, 0);   // hoạt hình -> video
+const slopeAt = (v) => (animT(v + 0.001) - animT(v - 0.001)) / 0.002;
+const DUR_V = videoT(DUR);
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 const off = document.createElement('canvas');
@@ -842,7 +861,7 @@ const HEADERS = [
   { t0: 25.6, t1: 34.95, badge: 'KỲ 2', text: 'PÍT-TÔNG ĐI LÊN', arrow: 'up', col: C.blue },
   { t0: 35.0, t1: 41.4, text: 'TÓM LẠI', col: C.yellow },
   { t0: 41.5, t1: 50.4, text: 'ƯU & NHƯỢC ĐIỂM' },
-  { t0: 50.5, t1: 55.6, text: 'THƯỜNG GẶP Ở' },
+  { t0: 50.5, t1: DUR + 0.1, text: 'THƯỜNG GẶP Ở' },
 ];
 HEADERS.forEach((h) => cue(h.t0, 'whoosh'));
 
@@ -1066,7 +1085,7 @@ function drawCard(g, t, cd, good) {
 /* ---------------- OUTRO (50.5–55.5 s) ---------------- */
 const CHIPS = [[50.75, 'Xe máy 2 thì đời cũ', 0, 395], [51.0, 'Máy cưa xích', 1, 395], [51.25, 'Máy cắt cỏ', 0, 492], [51.5, 'Xuồng máy', 1, 492]];
 CHIPS.forEach((c) => cue(c[0], 'pop'));
-cue(52.7, 'pop'); cue(53.3, 'final');
+cue(OUT_Q, 'pop'); cue(OUT_CTA, 'final');
 function drawOutro(g, t) {
   if (t < 50.6) return;
   const cw = CHIPS.map((c) => textW(g, c[1], FU(750, 40)) + 40);
@@ -1078,18 +1097,18 @@ function drawOutro(g, t) {
     if (s <= 0) continue;
     pillText(g, txt, x, y, { size: 40, weight: 750, col: C.cyan, s, bg: 'rgba(8,30,48,0.9)' });
   }
-  const q = win(t, 52.7, 56, 0.35, 0.2);
+  const q = win(t, OUT_Q, DUR + 1, 0.35, 0.2);
   if (q > 0) {
     g.save(); g.globalAlpha = q;
     g.font = FU(700, 48); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 12; g.fillStyle = '#ffffff';
-    g.fillText('Bạn từng chạy xe 2 thì chưa?', W / 2, 1365 + 20 * (1 - eOut(inv(52.7, 53.1, t))));
+    g.fillText('Bạn từng chạy xe 2 thì chưa?', W / 2, 1365 + 20 * (1 - eOut(inv(OUT_Q, OUT_Q + 0.4, t))));
     g.restore();
   }
-  const s = eBack(inv(53.3, 53.65, t));
+  const s = eBack(inv(OUT_CTA, OUT_CTA + 0.35, t));
   if (s > 0) {
     g.save();
-    const pulse = 1 + 0.03 * Math.sin((t - 53.3) * 6);
+    const pulse = 1 + 0.03 * Math.sin((t - OUT_CTA) * 6);
     g.translate(W / 2, 1462); g.scale(s * pulse, s * pulse);
     g.font = FD(900, 50); g.textAlign = 'center'; g.textBaseline = 'middle';
     const txt = 'LƯU LẠI & CHIA SẺ NHÉ!', tw = g.measureText(txt).width;
@@ -1169,12 +1188,14 @@ function drawScene(g, t) {
   const wf = Math.max(Math.exp(-Math.max(0, t - 1.66) / 0.07) * (t >= 1.66 ? 0.55 : 0), t >= 3.0 ? Math.exp(-(t - 3.0) / 0.08) * 0.35 : 0);
   if (wf > 0.01) { g.fillStyle = `rgba(255,245,225,${wf})`; g.fillRect(0, 0, W, H); }
   // fade cuối
-  const fo = inv(55.1, 55.5, t);
+  const fo = inv(FADE0, FADE1, t);
   if (fo > 0) { g.fillStyle = `rgba(0,0,0,${fo})`; g.fillRect(0, 0, W, H); }
 }
 
-function renderFrame(t) {
-  const w = Math.abs(omegaAt(t));
+// tv: thời gian video; nhoè chuyển động tính theo màn trập 180° của video (qua time-warp)
+function renderFrame(tv) {
+  const t = animT(tv);
+  const w = Math.abs(omegaAt(t)) * slopeAt(tv);
   const shutter = 0.5 / FPS;
   const n = w > 420 ? Math.min(8, Math.max(2, Math.ceil((w * shutter) / 5))) : 1;
   if (n === 1) { drawScene(octx, t); ctx.globalCompositeOperation = 'copy'; ctx.globalAlpha = 1; ctx.drawImage(off, 0, 0); ctx.globalCompositeOperation = 'source-over'; return n; }
@@ -1182,7 +1203,7 @@ function renderFrame(t) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < n; i++) {
-    const ts = t - shutter / 2 + (shutter * (i + 0.5)) / n;
+    const ts = animT(tv - shutter / 2 + (shutter * (i + 0.5)) / n);
     drawScene(octx, ts);
     ctx.globalAlpha = 1 / n;
     ctx.drawImage(off, 0, 0);
@@ -1191,22 +1212,36 @@ function renderFrame(t) {
   return n;
 }
 
+// mọi mốc thời gian xuất ra đều là thời gian video (đã qua time-warp)
 function exportTimeline() {
-  const omega = [];
-  for (let t = 0; t <= DUR; t += 0.01) omega.push(+omegaAt(t).toFixed(2));
+  const step = 0.01, NV = Math.ceil(DUR_V / step);
+  const omega = [], theta = [], flows = [];
+  for (let k = 0; k <= NV; k++) {
+    const v = k * step, a = animT(v);
+    omega.push(+(omegaAt(a) * slopeAt(v)).toFixed(2));
+    theta.push(+thetaAt(a).toFixed(3));
+    flows.push([+samp(AIN, a).toFixed(3), +samp(ATR, a).toFixed(3), +samp(AEX, a).toFixed(3), +gasOn(a).toFixed(3)]);
+  }
+  const near = (x) => BANGS.reduce((m, b) => (Math.abs(b.t - x) < Math.abs(m.t - x) ? b : m)).t;
+  const V = (a) => +videoT(a).toFixed(4);
   return {
-    fps: FPS, duration: DUR,
-    bangs: BANGS.map((b) => ({ t: +b.t.toFixed(4), w: +b.w.toFixed(1) })),
-    cues: CUES.slice().sort((a, b) => a.t - b.t),
-    omega, omegaDt: 0.01,
-    theta: (() => { const a = []; for (let t = 0; t <= DUR + 0.001; t += 0.01) a.push(+thetaAt(t).toFixed(3)); return a; })(),
-    flows: (() => { const a = []; for (let t = 0; t <= DUR; t += 0.01) a.push([+samp(AIN, t).toFixed(3), +samp(ATR, t).toFixed(3), +samp(AEX, t).toFixed(3), +gasOn(t).toFixed(3)]); return a; })(),
+    fps: FPS, duration: +DUR_V.toFixed(4),
+    bangs: BANGS.map((b) => ({ t: V(b.t), w: +(b.w * slopeAt(videoT(b.t))).toFixed(1) })),
+    cues: CUES.map((c) => Object.assign({}, c, { t: V(c.t) })).sort((a, b) => a.t - b.t),
+    omega, omegaDt: step, theta, flows,
+    // các mốc cảnh cho phần nhạc (thay cho số cố định)
+    marks: {
+      bang1: V(near(17.7)), bang2: V(near(34.0)), break1: V(15.2), rise1: V(15.65), break2: V(32.4), rise2: V(32.45),
+      explain0: V(15.0), explain1: V(35.0), recap: V(35.0), puttSoft: V(41.4), ohatEnd: V(41.5), outro: V(50.5),
+      final: TIMING.finalA != null ? V(TIMING.finalA) : null, end: V(DUR),
+    },
+    warp: WARP,
   };
 }
 
 window.renderFrame = renderFrame;
 window.exportTimeline = exportTimeline;
-window.DUR = DUR; window.FPS = FPS;
+window.DUR = DUR_V; window.FPS = FPS;
 window.READY = document.fonts.load(FD(900, 40)).then(() => Promise.all([
   document.fonts.load(FD(850, 40)), document.fonts.load(FU(650, 40)), document.fonts.load(FU(800, 40)),
   document.fonts.load(FU(700, 40)), document.fonts.load(FU(750, 40)), document.fonts.load(FU(850, 40)),

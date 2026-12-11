@@ -1,6 +1,8 @@
 // Render toàn bộ video (chưa có tiếng) + xuất timeline.json cho phần âm thanh.
 //   node render.cjs                 -> build/video_noaudio.mp4 + build/timeline.json
 //   node render.cjs --timeline-only -> chỉ build/timeline.json
+//   --timing build/timing.json      -> dùng lịch có lời thuyết minh (time-warp + đoạn kết dài hơn)
+//   --timeline <file> --video <file> -> đổi tên file ra
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -12,6 +14,11 @@ fs.mkdirSync(BUILD, { recursive: true });
 const WORKERS = parseInt(process.env.WORKERS || '3', 10);
 const Q = parseFloat(process.env.JPEGQ || '0.95');
 const PAGE = 'file://' + path.join(__dirname, 'index.html');
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TIMING = arg('--timing', null);
+const TL_OUT = path.resolve(arg('--timeline', path.join(BUILD, 'timeline.json')));
+const VID_OUT = path.resolve(arg('--video', path.join(BUILD, 'video_noaudio.mp4')));
+const INIT = TIMING ? `window.TIMING = ${fs.readFileSync(TIMING, 'utf8')};` : '';
 
 function run(cmd, args) {
   return new Promise((res, rej) => {
@@ -22,6 +29,7 @@ function run(cmd, args) {
 
 async function openPage(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  if (INIT) await ctx.addInitScript({ content: INIT });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto(PAGE);
@@ -58,9 +66,9 @@ async function renderRange(browser, w, a, b, fps) {
   const browser = await chromium.launch();
   const { ctx, page } = await openPage(browser);
   const tl = await page.evaluate(() => window.exportTimeline());
-  fs.writeFileSync(path.join(BUILD, 'timeline.json'), JSON.stringify(tl));
+  fs.writeFileSync(TL_OUT, JSON.stringify(tl));
   await ctx.close();
-  console.log(`timeline: ${tl.bangs.length} bangs, ${tl.cues.length} cues`);
+  console.log(`timeline: ${tl.duration.toFixed(2)} s, ${tl.bangs.length} bangs, ${tl.cues.length} cues -> ${path.basename(TL_OUT)}`);
   if (process.argv.includes('--timeline-only')) { await browser.close(); return; }
 
   const N = Math.round(tl.duration * tl.fps);
@@ -74,6 +82,6 @@ async function renderRange(browser, w, a, b, fps) {
   await browser.close();
   const list = path.join(BUILD, 'segs.txt');
   fs.writeFileSync(list, segs.map((s) => `file '${s}'`).join('\n') + '\n');
-  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', path.join(BUILD, 'video_noaudio.mp4')]);
-  console.log('video_noaudio.mp4 written');
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', VID_OUT]);
+  console.log(path.basename(VID_OUT) + ' written');
 })().catch((e) => { console.error(e); process.exit(1); });
