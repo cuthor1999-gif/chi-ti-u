@@ -1,0 +1,31 @@
+{
+  "voice": "Thiện Minh",
+  "lines": [
+    {"id": "hook",   "scene": "hook",   "sub": "Ngay dưới chân bạn là một khối sắt nóng ngang bề mặt Mặt Trời!",
+     "tts": "Ngay dưới chân bạn là một khối sắt nóng ngang bề mặt Mặt Trời!"},
+    {"id": "intro1", "scene": "intro",  "sub": "Vậy bên trong Trái Đất có gì? Hãy cùng bổ đôi hành tinh này để khám phá nhé!",
+     "tts": "Vậy bên trong Trái Đất có gì? Hãy cùng bổ đôi hành tinh này để khám phá nhé!"},
+    {"id": "intro2", "scene": "overview", "sub": "Trái Đất gồm bốn lớp chính: vỏ, man-ti, lõi ngoài và lõi trong.",
+     "tts": "Trái Đất gồm bốn lớp chính: vỏ, man ti, lõi ngoài và lõi trong."},
+    {"id": "crust1", "scene": "crust",  "sub": "Ngoài cùng là lớp vỏ, dày từ 5 đến 70 km, mỏng nhất dưới đáy đại dương, dày nhất dưới những dãy núi cao.",
+     "tts": "Ngoài cùng là lớp vỏ, dày từ năm đến bảy mươi ki lô mét, mỏng nhất dưới đáy đại dương, dày nhất dưới những dãy núi cao."},
+    {"id": "crust2", "scene": "crust",  "sub": "So với cả hành tinh, lớp vỏ mỏng như vỏ quả táo, nhưng lại là nơi nuôi dưỡng mọi sự sống.",
+     "tts": "So với cả hành tinh, lớp vỏ mỏng như vỏ quả táo, nhưng lại là nơi nuôi dưỡng mọi sự sống."},
+    {"id": "mantle1","scene": "mantle", "sub": "Tiếp theo là lớp man-ti, dày khoảng 2.900 km, chiếm hơn 80% thể tích Trái Đất.",
+     "tts": "Tiếp theo là lớp man ti, dày khoảng hai nghìn chín trăm ki lô mét, chiếm hơn tám mươi phần trăm thể tích Trái Đất."},
+    {"id": "mantle2","scene": "mantle", "sub": "Đá ở đây nóng hàng nghìn độ, chuyển động đối lưu cực chậm, đẩy các mảng kiến tạo trôi dạt.",
+     "tts": "Đá ở đây nóng hàng nghìn độ, chuyển động đối lưu cực chậm, đẩy các mảng kiến tạo trôi dạt."},
+    {"id": "outer1", "scene": "outer",  "sub": "Sâu hơn nữa là lõi ngoài, một biển sắt và niken lỏng, nóng khoảng 4.500 đến 5.500°C.",
+     "tts": "Sâu hơn nữa là lõi ngoài, một biển sắt và ni ken lỏng, nóng khoảng bốn nghìn rưỡi đến năm nghìn rưỡi độ xê."},
+    {"id": "outer2", "scene": "outer",  "sub": "Dòng kim loại lỏng này tạo ra từ trường, như tấm khiên che chắn Trái Đất khỏi gió Mặt Trời.",
+     "tts": "Dòng kim loại lỏng này tạo ra từ trường, như tấm khiên che chắn Trái Đất khỏi gió Mặt Trời."},
+    {"id": "inner1", "scene": "inner",  "sub": "Và ở trung tâm là lõi trong, một quả cầu sắt rắn có bán kính khoảng 1.220 km.",
+     "tts": "Và ở trung tâm là lõi trong, một quả cầu sắt rắn có bán kính khoảng một nghìn hai trăm hai mươi ki lô mét."},
+    {"id": "inner2", "scene": "inner",  "sub": "Dù nóng hơn 5.000°C, nó vẫn ở thể rắn, vì bị nén dưới áp suất gấp hơn 3 triệu lần trên mặt đất.",
+     "tts": "Dù nóng hơn năm nghìn độ xê, nó vẫn ở thể rắn, vì bị nén dưới áp suất gấp hơn ba triệu lần trên mặt đất."},
+    {"id": "outro1", "scene": "outro",  "sub": "Vỏ, man-ti, lõi ngoài và lõi trong: bốn lớp cùng nhau tạo nên hành tinh xanh của chúng ta.",
+     "tts": "Vỏ, man ti, lõi ngoài và lõi trong. Bốn lớp cùng nhau tạo nên hành tinh xanh của chúng ta."},
+    {"id": "outro2", "scene": "outro",  "sub": "Theo dõi kênh để khám phá thêm nhiều điều thú vị nhé!",
+     "tts": "Theo dõi kênh để khám phá thêm nhiều điều thú vị nhé!"}
+  ]
+}
