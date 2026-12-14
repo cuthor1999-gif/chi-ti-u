@@ -66,9 +66,9 @@ place(sfx,pop(),S('L1')+0.05,0.35); place(sfx,pop(),S('L2')+0.02,0.35); place(sf
 place(sfx,whoosh(0.7,True),T1-0.05,0.32); place(sfx,whoosh(0.7,False),T2-0.05,0.32)
 place(sfx,boing(),at('L3',0.5),0.35); place(sfx,ding(),at('L3',0.8),0.12)
 place(sfx,fizzle(),at('L7',0.03),0.35); place(sfx,stamp(),at('L7',0.74),0.6)
-w0=E('L8')+0.2; place(sfx,womp(220,214,0.32),w0,0.22); place(sfx,womp(208,190,0.75),w0+0.36,0.22)
+w0=E('L8')+0.1; place(sfx,womp(220,214,0.25),w0,0.22); place(sfx,womp(208,190,0.55),w0+0.28,0.22)
 sfx*=fade
 mix=voice*1.0+music+sfx
 mix=mix/np.max(np.abs(mix))*0.9
 sf.write(f'{B}/audio/mix.wav',np.stack([mix,mix],1),SR,subtype='PCM_24')
-print('ok', 'womp ends', round(w0+0.36+0.75,2))
+print('ok', 'womp ends', round(w0+0.28+0.55,2))
