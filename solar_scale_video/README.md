@@ -19,16 +19,19 @@ Không có giao diện, không có nút bật/tắt: chạy lệnh là render.
 | Sao Hải Vương | 3229.4 m | 35.3 mm |
 
 Cả khoảng cách lẫn kích thước đều **đúng tỷ lệ thật** so với Mặt Trời 1 m: Trái Đất chỉ là viên bi 9.2 mm
-nằm cách Mặt Trời 107 m. Vì hành tinh quá nhỏ, máy quay không "phóng to" hành tinh mà tự bay sát tới:
-đến mỗi hành tinh, máy quay sà xuống sát mặt đất ngay phía sau nó (nhìn ngược về Mặt Trời ở cuối đường
-chân trời), chậm lại để đọc nhãn nhỏ đặt ngay trước hành tinh (tên, khoảng cách, đường kính thật), rồi lùi
-xa dần — hành tinh nhỏ dần tại chỗ — và bay cung thấp tới hành tinh kế tiếp.
+cách Mặt Trời 107 m. Mặt Trời và các hành tinh **lơ lửng cách mặt đất khoảng 1 m**, cùng nằm trên một mặt
+phẳng quỹ đạo; **quỹ đạo** của từng hành tinh là một vòng tròn mảnh màu trắng quanh Mặt Trời, đi qua tâm
+hành tinh. Nét quỹ đạo luôn mảnh và rõ dù máy quay ở sát hành tinh hay bay cao (khi lên cao sẽ thấy các vòng
+quỹ đạo đồng tâm quanh Mặt Trời).
 
-Mọi vật thể nằm trên mặt đất (lòng hồ khô rộng mênh mông, ban ngày): tại mỗi hành tinh có cọc mốc sọc
-đỏ-trắng cắm cờ, nhãn chữ 3D lớn nằm trên đất ("SAO THỦY / 41.6m" …) để đọc khi máy quay ở xa, vạch tuyến
-thẳng, vạch chia và các vòng quỹ đạo vẽ trên nền đất (chừa trống quanh hành tinh). Video mở đầu ngang tầm
-mắt cạnh người và Mặt Trời; kết thúc khi máy quay lùi ra sau mốc 3229.4 m và nâng lên khoảng 400 m, mở ra
-toàn cảnh mô hình trải dài trên mặt đất.
+Vì hành tinh quá nhỏ, máy quay không "phóng to" hành tinh mà tự bay tới gần: đến mỗi hành tinh, máy quay
+hạ xuống ngay phía sau nó (nhìn ngược về Mặt Trời ở cuối đường chân trời), chậm lại để đọc nhãn nhỏ nằm trên
+đất ngay dưới hành tinh (tên, khoảng cách, đường kính thật), rồi lùi xa dần và bay cung tới hành tinh kế tiếp.
+
+Trên mặt đất (lòng hồ khô rộng mênh mông, ban ngày): tại mỗi hành tinh có cọc mốc sọc đỏ-trắng cắm cờ, nhãn
+chữ 3D lớn ("SAO THỦY / 41.6m" …) để đọc khi máy quay ở xa, vạch tuyến thẳng từ Mặt Trời và vạch chia.
+Video mở đầu ngang tầm mắt cạnh người và Mặt Trời; kết thúc khi máy quay lùi ra sau mốc 3229.4 m và nâng lên
+khoảng 400 m, mở ra toàn cảnh mô hình cùng các vòng quỹ đạo.
 
 ## Chạy render từ terminal
 
@@ -61,11 +64,14 @@ SAMPLES      = 32                                   # mẫu Cycles / pixel (64�
 USE_GPU      = True                                 # tự dùng Metal / OptiX / CUDA / HIP nếu có
 VIDEO_CRF    = "HIGH"                               # chất lượng H.264
 PLANET_DWELL_SEC = 1.2                              # số giây máy quay chậm lại ở mỗi hành tinh
+PLANET_HEIGHT = 1.0                                 # hành tinh (và tâm Mặt Trời) lơ lửng cách mặt đất (m)
+ORBIT_LINE_PX = 3.0                                 # độ dày nét quỹ đạo trên khung cao 1920 px
 ```
 
 Muốn nhịp chậm hơn nữa: tăng `PLANET_DWELL_SEC` hoặc `DURATION_SEC` (ví dụ 40 giây) — đường bay và
-nhịp chậm/nhanh được tính tự động. Muốn hành tinh hiện to hơn khi máy quay sà sát: tăng `CLOSEUP_PX`
-(máy quay sẽ bay gần hơn; kích thước thật của hành tinh không đổi).
+nhịp chậm/nhanh được tính tự động. Muốn hành tinh hiện to hơn khi máy quay đến gần: tăng `CLOSEUP_PX`
+(máy quay sẽ bay gần hơn; kích thước thật của hành tinh không đổi). Đổi độ cao lơ lửng bằng `PLANET_HEIGHT`
+(đường bay, nhãn và quỹ đạo tự tính lại); nét quỹ đạo đậm/nhạt hơn bằng `ORBIT_LINE_PX`, `ORBIT_GLOW`.
 
 Mẹo:
 - MacBook chip M dùng GPU Metal tự động (không có GPU thì render bằng CPU).
