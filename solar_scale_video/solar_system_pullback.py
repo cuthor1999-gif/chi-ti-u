@@ -1399,9 +1399,9 @@ def build_markers(scene):
         name, d = s['name'], s['d']
         scale = 2.0 * (d / 41.6) ** LABEL_EXP    # nhãn lớn dần theo khoảng cách để đọc được từ xa
         build_planet(name, d, s['R'], ring_mat)
-        # cọc mốc mảnh bên phải tuyến (bóng nắng đổ ra xa, không cắt ngang khung cận cảnh)
+        # cọc mốc mảnh bên phải tuyến, cách ≥ 2 m để máy quay không lướt sát cọc khi lùi ra (bóng nắng đổ ra xa)
         stake_h = 1.2 + 0.0125 * d
-        build_stake(d, max(0.06 * scale, 1.5 * s['r_ext'] + 0.1), stake_h, pole_mat, flag_mat, name)
+        build_stake(d, max(0.06 * scale, 2.0), stake_h, pole_mat, flag_mat, name)
         big_label(name, s['text'], d, scale, max(0.10 * scale, 0.8 * s['r_ext']))
         reach = closeup_label(s)
         s['gap'] = max(reach + 0.5, 10.0 * line_width(d), 2.0)
