@@ -5,8 +5,10 @@ MÔ HÌNH TỶ LỆ HỆ MẶT TRỜI TRÊN MẶT ĐẤT — CÚ MÁY CONTINUOUS
 Video dọc 9:16 · 30 giây · Blender + Cycles (path tracing) · xuất thẳng .mp4 (H.264)
 
 Tỷ lệ: Mặt Trời Ø 1.0 m  ->  1 AU ≈ 107.42 m.  Mọi vật thể và nhãn đều nằm trên mặt đất.
-Khoảng cách đúng tỷ lệ; hành tinh được phóng to để nhìn thấy được khi máy quay lướt qua
-(đường kính thật theo tỷ lệ vẫn ghi trong bảng PLANETS). Máy quay chậm lại ở mỗi hành tinh để đọc nhãn.
+Cả khoảng cách lẫn kích thước hành tinh đều đúng tỷ lệ thật so với Mặt Trời 1 m
+(Trái Đất Ø 9.2 mm, Sao Mộc Ø 10 cm…). Máy quay lùi xa dần khỏi Mặt Trời; tới mỗi hành tinh,
+máy quay sà sát mặt đất ngay sau hành tinh (nhìn ngược về Mặt Trời), chậm lại để đọc nhãn,
+rồi vừa lùi vừa nâng lên để bay tới hành tinh kế tiếp; cuối cùng lùi ra sau Sao Hải Vương.
 
 ------------------------------------------------------------------------------
 LỆNH CHẠY RENDER (terminal) — không cần mở giao diện Blender:
@@ -29,7 +31,7 @@ OUTPUT_PATH  = "solar_system_pullback_9x16.mp4"     # đường dẫn tương đ
 SAMPLES      = 32                                   # mẫu Cycles / pixel (64–128: mịn hơn nhưng lâu hơn)
 USE_GPU      = True                                 # tự dùng Metal / OptiX / CUDA / HIP nếu có
 VIDEO_CRF    = "HIGH"                               # chất lượng H.264: MEDIUM / HIGH / PERC_LOSSLESS
-PLANET_DWELL_SEC = 1.2                              # số giây máy quay lướt chậm qua mỗi hành tinh
+PLANET_DWELL_SEC = 1.2                              # số giây máy quay chậm lại ở mỗi hành tinh
 # ============================================================================
 
 import math
@@ -56,16 +58,15 @@ except ImportError:  # chạy bằng python thường, không có Blender
 SUN_DIAMETER = 1.0
 PERSON_HEIGHT = 1.75
 PLANETS = [
-    # tên hiển thị       khoảng cách   Ø thật    Ø hiển thị   nhãn
-    #                    (m)           (m)       (phóng to, m)
-    ("SAO THỦY",          41.6,  0.0035,   0.27,  "41.6m"),
-    ("SAO KIM",           77.7,  0.0087,   0.69,  "77.7m"),
-    ("TRÁI ĐẤT",         107.4,  0.0092,   1.10,  "107.4m"),
-    ("SAO HỎA",          163.7,  0.0049,   1.50,  "163.7m"),
-    ("SAO MỘC",          559.0,  0.1004,  20.00,  "559m"),
-    ("SAO THỔ",         1029.7,  0.0836,  41.00,  "1029.7m"),
-    ("SAO THIÊN VƯƠNG", 2063.6,  0.0364,  95.00,  "2063.6m"),
-    ("SAO HẢI VƯƠNG",   3229.4,  0.0353, 160.00,  "3229.4m"),
+    # tên hiển thị       khoảng cách (m)  Ø thật theo tỷ lệ (m)  nhãn
+    ("SAO THỦY",          41.6,  0.0035,  "41.6m"),
+    ("SAO KIM",           77.7,  0.0087,  "77.7m"),
+    ("TRÁI ĐẤT",         107.4,  0.0092,  "107.4m"),
+    ("SAO HỎA",          163.7,  0.0049,  "163.7m"),
+    ("SAO MỘC",          559.0,  0.1004,  "559m"),
+    ("SAO THỔ",         1029.7,  0.0836,  "1029.7m"),
+    ("SAO THIÊN VƯƠNG", 2063.6,  0.0364,  "2063.6m"),
+    ("SAO HẢI VƯƠNG",   3229.4,  0.0353,  "3229.4m"),
 ]
 # độ nghiêng trục quay (độ) và góc xoay quanh trục đứng (độ)
 PLANET_TILT = {
@@ -87,7 +88,17 @@ HAZE_DISTANCE = 42000.0           # quãng tán xạ khí quyển (m)
 # Máy quay
 FOCAL_MM = 24.0                   # cảm biến 36 mm theo chiều dọc
 CAM_START_D = 3.6                 # khoảng cách bắt đầu tới Mặt Trời (m)
-CAM_END_D = 5000.0                # vị trí kết thúc (vượt mốc 3229.4 m để thấy toàn cảnh)
+CAM_END_X = 3750.0                # điểm kết: lùi ra sau Sao Hải Vương…
+CAM_END_Y = 195.0                 # …lệch ngang nhẹ…
+CAM_END_H = 400.0                 # …và nâng vừa phải để thấy toàn cảnh (m)
+CLOSEUP_PX = 16.0                 # cỡ hành tinh lúc máy quay sà sát ≈ 16·√(Ø mm) px trên khung cao 1920 px
+STOP_DEPRESSION_DEG = 25.0        # góc máy quay nhìn xuống hành tinh lúc chậm lại
+STOP_LATERAL = 0.08               # lệch ngang nhẹ khỏi tuyến lúc chậm lại (tỷ lệ khoảng lùi)
+
+# Vạch sơn trên đất (rộng dần theo khoảng cách để nhìn thấy từ xa) & nhãn lớn
+LINE_W0, LINE_K = 0.05, 0.00035   # bề rộng vạch tuyến = LINE_W0 + LINE_K * khoảng cách (m)
+RING_W0, RING_K = 0.05, 0.0005    # bề rộng vòng quỹ đạo
+LABEL_EXP = 1.08                  # cỡ nhãn lớn ∝ khoảng cách^LABEL_EXP
 
 
 # ----------------------------------------------------------------------------
@@ -555,18 +566,29 @@ def playa_material(name, detail):
         Pw = nb.vec_math('ADD', P, nb.vec_math('SCALE', warp_c, scale=0.22))
         crack1 = nb.voronoi(Pw, 2.4, 'DISTANCE_TO_EDGE', '2D', 'Distance', 0.95)
         crack2 = nb.voronoi(Pw, 6.5, 'DISTANCE_TO_EDGE', '2D', 'Distance', 1.0)
-        c1 = nb.maprange(crack1, 0.0, 0.020, 1.0, 0.0, 'SMOOTHSTEP')
-        c2 = nb.maprange(crack2, 0.0, 0.035, 1.0, 0.0, 'SMOOTHSTEP')
+        c1 = nb.maprange(crack1, 0.0, 0.016, 1.0, 0.0, 'SMOOTHSTEP')
+        c2 = nb.maprange(crack2, 0.0, 0.028, 1.0, 0.0, 'SMOOTHSTEP')
         crack = nb.math('MAXIMUM', c1, nb.math('MULTIPLY', c2, 0.55))
         crack_near = nb.math('MULTIPLY', crack, lod_near)
         rim = nb.maprange(crack1, 0.02, 0.09, 1.0, 0.0, 'SMOOTHSTEP')
         # Vết nứt tối + mép mảng hơi sáng
         base = nb.mix(nb.math('MULTIPLY', rim, nb.math('MULTIPLY', lod_near, 0.12)), base, (0.58, 0.54, 0.47))
-        base = nb.mix(crack_near, base, (0.11, 0.095, 0.08))
+        base = nb.mix(crack_near, base, (0.15, 0.13, 0.11))
         base = nb.mix(nb.math('MULTIPLY', nb.math('SUBTRACT', 1.0, lod_near), 0.12), base, (0.17, 0.15, 0.13))
+        # Vi chi tiết khi máy quay sà sát đất (cạnh hành tinh cỡ milimét): hạt đất mịn
+        lod_micro = nb.maprange(vdist, 0.4, 3.0, 1.0, 0.0, 'SMOOTHSTEP')
+        m1 = nb.noise(P, 85.0, 3.0, 0.6, '2D')
+        m2 = nb.noise(P, 330.0, 2.0, 0.55, '2D')
+        grain = nb.math('ADD', nb.math('MULTIPLY', nb.math('SUBTRACT', m1, 0.5), 0.34),
+                        nb.math('MULTIPLY', nb.math('SUBTRACT', m2, 0.5), 0.26))
+        gf = nb.math('ADD', 1.0, nb.math('MULTIPLY', grain, lod_micro))
+        base = nb.mix(1.0, base, nb.combine(gf, gf, gf), 'MULTIPLY')
         # Gồ ghề bề mặt
+        micro_h = nb.math('ADD', nb.math('MULTIPLY', m1, 0.12), nb.math('MULTIPLY', m2, 0.16))
+        micro_h = nb.math('MULTIPLY', micro_h, lod_micro)
         bump_h = nb.math('ADD', nb.math('MULTIPLY', crack_near, -1.0),
                          nb.math('MULTIPLY', nb.noise(P, 9.0, 2.0, 0.6, '2D'), nb.math('MULTIPLY', lod_near, 0.35)))
+        bump_h = nb.math('ADD', bump_h, micro_h)
         bump = nb.node("ShaderNodeBump")
         bump.inputs['Strength'].default_value = 0.55
         bump.inputs['Distance'].default_value = 0.004
@@ -605,8 +627,9 @@ def build_ground(scene):
         for j in range(len(xs) - 1):
             faces.append((idx[(i, j)], idx[(i + 1, j)], idx[(i + 1, j + 1)], idx[(i, j + 1)]))
             cx, cy = (xs[i] + xs[i + 1]) / 2.0, (xs[j] + xs[j + 1]) / 2.0
-            # vùng máy quay bay thấp (cần vết nứt chi tiết)
-            mats.append(0 if (-300.0 < cx < 1300.0 and -400.0 < cy < 450.0) else 1)
+            # vùng máy quay bay thấp (cần vết nứt & vi chi tiết)
+            near = (-300.0 < cx < 1300.0 and -400.0 < cy < 450.0) or (1300.0 <= cx < 3400.0 and abs(cy) < 80.0)
+            mats.append(0 if near else 1)
     ground = mesh_object("Ground", verts, faces, playa_material("PlayaDetail", True))
     ground.data.materials.append(playa_material("PlayaFar", False))
     for poly, m in zip(ground.data.polygons, mats):
@@ -1082,15 +1105,19 @@ def saturn_ring_material():
 
 # ---------------------------- VẠCH SƠN / NHÃN / CỌC -------------------------
 def paint_material():
+    """Vạch phấn/vôi kẻ trên đất: hơi loang lổ, lộ nền đất khi nhìn gần."""
     mat = new_material("ChalkPaint")
     nt = mat.node_tree
     b = principled(mat)
     nb = NodeBuilder(nt)
     geo = nb.node("ShaderNodeNewGeometry")
-    n = nb.noise(geo.outputs['Position'], 3.0, 4.0, 0.6, '3D')
-    c = nb.mix(nb.maprange(n, 0.35, 0.7, 0.0, 1.0), (0.70, 0.69, 0.66), (0.84, 0.84, 0.82))
+    P = geo.outputs['Position']
+    n = nb.noise(P, 3.0, 4.0, 0.6, '3D')
+    c = nb.mix(nb.maprange(n, 0.35, 0.7, 0.0, 1.0), (0.56, 0.55, 0.52), (0.70, 0.69, 0.66))
+    patchy = nb.maprange(nb.noise(P, 40.0, 3.0, 0.6, '2D'), 0.55, 0.78, 0.0, 0.5)
+    c = nb.mix(patchy, c, (0.40, 0.36, 0.31))
     nb.link(c, b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.9
+    b.inputs['Roughness'].default_value = 0.92
     return mat
 
 
@@ -1167,66 +1194,78 @@ def ground_text(text, font, height, origin_xy, stretch, depth, mat, name, static
     return ob, width, length
 
 
-def text_width(text, font, size_h):
-    cu = bpy.data.curves.new("tmp", 'FONT')
-    cu.body = text
-    if font:
-        cu.font = font
-    cu.size = size_h / 0.72
-    ob = bpy.data.objects.new("tmp", cu)
-    bpy.context.scene.collection.objects.link(ob)
-    dg = bpy.context.evaluated_depsgraph_get()
-    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
-    w = (max(v.co.x for v in me.vertices) - min(v.co.x for v in me.vertices)) if me.vertices else 1.0
-    bpy.data.objects.remove(ob, do_unlink=True)
-    bpy.data.curves.remove(cu)
-    bpy.data.meshes.remove(me)
-    return w
+def line_width(x):
+    return LINE_W0 + LINE_K * x
 
 
-def ring_strip(name, radius, width, mat, z=0.003):
-    seg = max(96, min(6000, int(2.0 * math.pi * radius / max(0.04, radius * 0.0025))))
+def ring_width(d):
+    return RING_W0 + RING_K * d
+
+
+def ring_strip(name, radius, width, mat, z=0.0025, gap=0.0):
+    """Vòng quỹ đạo vẽ trên đất; chừa khoảng trống bán kính `gap` quanh hành tinh (nằm ở góc 0)."""
+    a0 = min(gap / radius, 0.5) if gap > 0.0 else 0.0
+    span = 2.0 * math.pi - 2.0 * a0
+    seg = max(96, min(6000, int(span * radius / max(0.04, radius * 0.0025))))
+    closed = a0 <= 0.0
+    n = seg if closed else seg + 1
     verts, faces = [], []
     r0, r1 = radius - width / 2.0, radius + width / 2.0
-    for i in range(seg):
-        a = 2.0 * math.pi * i / seg
+    for i in range(n):
+        a = a0 + span * i / seg
         c, s = math.cos(a), math.sin(a)
         verts.append((r0 * c, r0 * s, z))
         verts.append((r1 * c, r1 * s, z))
     for i in range(seg):
-        j = (i + 1) % seg
+        j = (i + 1) % n
         faces.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
     return mesh_object(name, verts, faces, mat)
 
 
-def radial_line(mat, x0, x1, w0, k, z=0.003):
-    """Vạch thẳng từ Mặt Trời ra Sao Hải Vương (rộng dần để nhìn rõ từ xa)."""
+def radial_line(mat, x0, x1, gaps=(), z=0.003):
+    """Vạch thẳng từ Mặt Trời ra Sao Hải Vương (rộng dần để nhìn rõ từ xa),
+    chừa trống quanh mỗi hành tinh để hành tinh nằm trên nền đất tự nhiên."""
     xs = [x0]
     x = x0
     while x < x1:
         x = min(x1, x + max(0.5, x * 0.02))
         xs.append(x)
+    cuts = [(c - g, c + g) for c, g in gaps]
+    for lo, hi in cuts:
+        xs += [lo, hi]
+    xs = sorted(set(v for v in xs if x0 <= v <= x1))
     verts, faces = [], []
     for x in xs:
-        w = w0 + k * x
+        w = line_width(x)
         verts.append((x, -w / 2.0, z))
         verts.append((x, w / 2.0, z))
     for i in range(len(xs) - 1):
+        xm = 0.5 * (xs[i] + xs[i + 1])
+        if any(lo < xm < hi for lo, hi in cuts):
+            continue
         faces.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-    return mesh_object("SunLine", verts, faces, mat)
+    ob = mesh_object("SunLine", verts, faces, mat)
+    # bỏ các đỉnh lẻ trong khoảng trống
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
 
 
 def tick_marks(mat):
-    """Vạch chia nhỏ dọc tuyến (mỗi 10 m tới 200 m, mỗi 100 m tới 3200 m)."""
+    """Vạch chia nhỏ bên trái tuyến (mỗi 10 m tới 200 m, mỗi 100 m tới 3200 m)."""
     verts, faces = [], []
     marks = [x for x in range(10, 200, 10)] + [x for x in range(200, 3300, 100)]
     for x in marks:
         if any(abs(x - p[1]) < max(3.0, 0.02 * p[1]) for p in PLANETS):
             continue
-        L = 0.35 + 0.010 * x          # độ dài vạch ngang
-        W = 0.04 + 0.0018 * x         # bề rộng vạch
+        L = 0.30 + 0.006 * x          # độ dài vạch ngang
+        W = 0.03 + 0.0006 * x         # bề rộng vạch
+        y1 = -0.5 * line_width(x)
         base = len(verts)
-        for dx, dy in ((-W / 2, -L), (W / 2, -L), (W / 2, -0.0), (-W / 2, -0.0)):
+        for dx, dy in ((-W / 2, y1 - L), (W / 2, y1 - L), (W / 2, y1), (-W / 2, y1)):
             verts.append((x + dx, dy, 0.003))
         faces.append((base, base + 1, base + 2, base + 3))
     return mesh_object("Ticks", verts, faces, mat)
@@ -1270,7 +1309,7 @@ def build_stake(x, y, height, pole_mat, flag_mat, name):
     cap = bpy.context.active_object
     cap.data.materials.append(pole_mat)
     shade_smooth(cap)
-    # cờ đuôi nheo bay về phía trái (-Y), hơi gợn sóng
+    # cờ đuôi nheo bay ra xa tuyến (+Y), hơi gợn sóng
     fl = height * 0.38
     fh = height * 0.20
     nu, nv = 14, 6
@@ -1281,7 +1320,7 @@ def build_stake(x, y, height, pole_mat, flag_mat, name):
             v = j / nv
             taper = 1.0 - 0.55 * u
             zz = height * 0.985 - fh * (1.0 - (v - 0.5) * taper - 0.5)
-            yy = y - radius - u * fl
+            yy = y + radius + u * fl
             xx = x + math.sin(u * 5.5 + 0.6) * fl * 0.06 * u
             verts.append((xx, yy, zz - fh * 0.5 + fh * (v - 0.5) * (taper - 1.0) * 0.0))
     for i in range(nu):
@@ -1293,7 +1332,8 @@ def build_stake(x, y, height, pole_mat, flag_mat, name):
 
 
 def build_planet(name, d, R, stand_mat, ring_mat):
-    """Hành tinh (phóng to) trên đế kim loại thấp, đúng vị trí khoảng cách trên tuyến."""
+    """Hành tinh đúng kích thước tỷ lệ (bán kính R) trên đế kim loại nhỏ, đúng vị trí trên tuyến.
+    Trả về (đối tượng, độ cao tâm)."""
     stand_h = 0.06 * R
     lift = 0.32 * R if name == "SAO THỔ" else 0.0     # nâng Sao Thổ để vành không chạm đất
     cz = stand_h + lift + R
@@ -1329,63 +1369,96 @@ def build_planet(name, d, R, stand_mat, ring_mat):
         ring.scale = (R, R, R)
         ring.location = (d, 0.0, cz)
         ring.rotation_euler = pl.rotation_euler.copy()
-    return pl
+    return pl, cz
+
+
+def closeup_distance(dia):
+    """Khoảng cách máy quay–hành tinh lúc chậm lại: hành tinh cao ≈ CLOSEUP_PX·√(Ø mm) px trên khung 1920 px
+    (hành tinh to vẫn trông to hơn hành tinh nhỏ; kích thước thật không đổi)."""
+    _, tan_v = view_tangents()
+    frac = CLOSEUP_PX * math.sqrt(dia * 1000.0) / 1920.0
+    return dia / (2.0 * tan_v * frac)
+
+
+def fmt_dia(dia):
+    return f"Ø {dia * 1000.0:.1f} mm"
 
 
 def build_markers(scene):
+    """Vạch tuyến, quỹ đạo, hành tinh đúng tỷ lệ, cọc mốc, nhãn lớn (nhìn từ xa) và nhãn nhỏ cạnh hành tinh
+    (đọc khi máy quay sà sát). Trả về thông tin từng hành tinh cho máy quay."""
     paint = paint_material()
     lab = label_material()
     pole_mat = stake_material()
     flag_mat = flag_material()
-    font, static_font = find_font()
-
-    # Vạch tuyến thẳng + vạch chia + quỹ đạo
-    radial_line(paint, 0.62, NEPTUNE_DIST * 1.012, 0.04, 0.0012)
-    tick_marks(paint)
-    for name, d, dia, show, label in PLANETS:
-        ring_strip(f"Orbit_{name}", d, 0.04 + 0.0012 * d, paint)
-
-    # Hành tinh (phóng to) + cọc + nhãn
     stand_mat = dark_metal_material()
     ring_mat = saturn_ring_material()
+    font, static_font = find_font()
 
-    def label(name, dist_text, d, scale, clear):
+    stops = []
+    for name, d, dia, dist_text in PLANETS:
+        R = dia / 2.0
+        L = closeup_distance(dia)
+        stops.append(dict(name=name, d=d, dia=dia, R=R, r_ext=R * (2.27 if name == "SAO THỔ" else 1.0),
+                          L=L, text=dist_text, gap=max(1.6 * L, 10.0 * line_width(d), 0.6 * ring_width(d), 2.0)))
+
+    # Vạch tuyến thẳng + vạch chia + quỹ đạo (chừa trống quanh hành tinh)
+    radial_line(paint, 0.62, NEPTUNE_DIST * 1.012, [(s['d'], s['gap']) for s in stops])
+    tick_marks(paint)
+    for s in stops:
+        ring_strip(f"Orbit_{s['name']}", s['d'], ring_width(s['d']), paint, gap=s['gap'])
+
+    def big_label(name, dist_text, d, scale, clear):
+        """Nhãn lớn nằm sau hành tinh, lệch phải tuyến — đọc được khi máy quay lùi xa / bay cao."""
         num_h = scale * 0.30
         name_h = scale * 0.20
         stretch = 1.55
         x0 = d + clear + 0.05
         y0 = 0.10 * scale + 0.06
-        name_ob, w1, l1 = ground_text(name, font, name_h, (x0, y0), stretch, name_h * 0.16, lab,
-                                      f"LabelName_{name}", static_font)
+        _, _, l1 = ground_text(name, font, name_h, (x0, y0), stretch, name_h * 0.16, lab, f"LabelName_{name}",
+                               static_font)
         x1 = x0 + l1 + name_h * 0.55 * stretch
-        num_ob, w2, l2 = ground_text(dist_text, font, num_h, (x1, y0), stretch, num_h * 0.14, lab,
-                                     f"LabelDist_{name}", static_font)
-        # tâm khối nhãn (máy quay dùng để canh lúc chậm lại)
-        return Vector((0.5 * (x0 + x1 + l2), y0 + 0.5 * max(w1, w2), 0.0))
+        ground_text(dist_text, font, num_h, (x1, y0), stretch, num_h * 0.14, lab, f"LabelDist_{name}",
+                    static_font)
 
-    label_centers = []
-    for name, d, dia, show, dist_text in PLANETS:
-        scale = 2.0 * (d / 41.6) ** 1.3    # kích thước nhãn tăng theo khoảng cách để đọc được từ xa
-        R = show / 2.0
-        r_ext = R * (2.27 if name == "SAO THỔ" else 1.0)
-        build_planet(name, d, R, stand_mat, ring_mat)
-        # cọc mốc mảnh bên trái tuyến
+    def closeup_label(s, yc):
+        """Nhãn nhỏ ngay trước hành tinh (phía máy quay): tên / khoảng cách / đường kính thật."""
+        L = s['L']
+        stretch = 2.0
+        lines = ((s['name'], 0.030 * L), (s['text'], 0.050 * L), (fmt_dia(s['dia']), 0.024 * L))
+        x = s['d'] + s['r_ext'] + 0.07 * L
+        for i, (txt, hgt) in enumerate(lines):
+            ob, wd, ln = ground_text(txt, font, hgt, (x, yc), stretch, hgt * 0.15, lab,
+                                     f"Close{i}_{s['name']}", static_font)
+            ob.location.y = -0.5 * wd
+            x += ln + hgt * 0.50 * stretch
+
+    dep = math.radians(STOP_DEPRESSION_DEG)
+    for s in stops:
+        name, d = s['name'], s['d']
+        scale = 2.0 * (d / 41.6) ** LABEL_EXP    # nhãn lớn dần theo khoảng cách để đọc được từ xa
+        _, s['zc'] = build_planet(name, d, s['R'], stand_mat, ring_mat)
+        # cọc mốc mảnh bên phải tuyến (bóng nắng đổ ra xa, không cắt ngang khung cận cảnh)
         stake_h = 1.2 + 0.0125 * d
-        build_stake(d, -(max(0.10 * scale, 1.15 * r_ext) + 0.08), stake_h, pole_mat, flag_mat, name)
-        label_centers.append(label(name, dist_text, d, scale, max(0.10 * scale, 0.8 * r_ext)))
+        build_stake(d, max(0.06 * scale, 1.5 * s['r_ext'] + 0.1), stake_h, pole_mat, flag_mat, name)
+        big_label(name, s['text'], d, scale, max(0.10 * scale, 0.8 * s['r_ext']))
+        closeup_label(s, 0.5 * STOP_LATERAL * s['L'] * math.cos(dep))
 
     # Nhãn mốc 0 m cạnh Mặt Trời
     s0 = 0.8
-    nh, dh = s0 * 0.13, s0 * 0.30
-    o1, w1, l1 = ground_text("MẶT TRỜI", font, nh, (0.72, 0.10 * s0 + 0.06), 1.55, nh * 0.16, lab, "LabelName_Sun",
-                             static_font)
-    ground_text("0m", font, dh, (0.72 + l1 + nh * 0.55 * 1.55, 0.10 * s0 + 0.06), 1.55, dh * 0.14, lab,
-                "LabelDist_Sun", static_font)
-    return label_centers
+    nh, dh, oh = s0 * 0.13, s0 * 0.30, s0 * 0.12
+    y0 = 0.10 * s0 + 0.06
+    x = 0.72
+    _, _, ln = ground_text("MẶT TRỜI", font, nh, (x, y0), 1.55, nh * 0.16, lab, "LabelName_Sun", static_font)
+    x += ln + nh * 0.55 * 1.55
+    _, _, ln = ground_text("0m", font, dh, (x, y0), 1.55, dh * 0.14, lab, "LabelDist_Sun", static_font)
+    x += ln + dh * 0.45 * 1.55
+    ground_text("Ø 1.0 m", font, oh, (x, y0), 1.55, oh * 0.15, lab, "LabelDia_Sun", static_font)
+    return stops
 
 
 # ----------------------------------------------------------------------------
-# MÁY QUAY — PULL-BACK LIÊN TỤC THEO THANG LOGARIT, CHẬM LẠI Ở MỖI HÀNH TINH
+# MÁY QUAY — LÙI XA DẦN, SÀ SÁT TỪNG HÀNH TINH (ĐÚNG TỶ LỆ THẬT) RỒI LÙI TIẾP
 # ----------------------------------------------------------------------------
 def view_tangents():
     """tan(nửa góc nhìn) theo (ngang, dọc); cảm biến 36 mm khớp cạnh dài của khung hình."""
@@ -1400,141 +1473,223 @@ def smootherstep(x):
 
 
 class CameraPath:
-    """Vị trí máy quay theo khoảng cách D tới Mặt Trời (thang log) và nhịp thời gian:
-    lướt nhanh giữa các hành tinh, chậm lại khi nhãn của mỗi hành tinh nằm ở phần dưới khung hình,
-    cuối cùng chậm dần rồi dừng trên toàn cảnh."""
+    """Đường bay máy quay, luôn nhìn ngược về Mặt Trời và luôn lùi ra xa (x tăng dần):
+    - mở đầu cạnh người & Mặt Trời, lùi chậm;
+    - tới mỗi hành tinh: sà xuống sát đất ngay phía sau hành tinh, chậm lại để đọc nhãn nhỏ,
+      rồi vừa lùi vừa nâng thoải (hành tinh lùi dần về phía chân trời), bay cung thấp tới hành tinh kế;
+    - cuối cùng lùi ra sau Sao Hải Vương và nâng vừa phải để thấy toàn cảnh mô hình.
+    Nhịp thời gian tính theo "độ trôi thị giác": quãng di chuyển chia cho độ cao máy quay, nên máy quay
+    tự chậm lại khi sát đất và đi nhanh khi ở cao."""
 
-    LABEL_Y = -0.38        # vị trí nhãn lúc chậm lại (-1 = đáy khung, 0 = giữa khung)
-    READ_SPEED = 0.085     # tốc độ trôi của nhãn khi chậm lại (nửa chiều cao khung / giây)
-    OPEN_SEC = 1.2         # mở đầu: lùi rất chậm cạnh người & Mặt Trời
-    END_SEC = 2.4          # kết thúc: chậm dần rồi dừng
-    RAMP = 0.35            # tỷ lệ thời gian tăng / giảm tốc của mỗi chặng
+    SUN_Y = 0.30            # Mặt Trời ở 0.30 nửa khung phía trên tâm (khi bay & khi dừng)
+    SUN_Y_END = 0.42        # vị trí Mặt Trời ở khung kết
+    CLIMB = math.tan(math.radians(20.0))   # rời hành tinh: lùi gần như dọc theo hướng nhìn (hành tinh nhỏ dần tại chỗ)
+    DIVE = math.tan(math.radians(35.0))    # tới hành tinh kế: sà xuống dốc hơn
+    SOFT = 2.0              # bo tròn đỉnh cung bay
+    K_FLOW = 2.5            # di chuyển ngang ít gây "trôi hình" hơn di chuyển đứng
+    READ_SPEED = 0.06       # tốc độ trôi của hành tinh trên khung lúc chậm lại (nửa khung / giây)
+    W_PLANET = 4.0          # hành tinh di chuyển trên khung cũng tính vào độ trôi (vào khung êm hơn)
+    OPEN_SEC = 1.0          # mở đầu: lùi rất chậm cạnh người & Mặt Trời
+    OPEN_SPEED = 0.07
+    END_SEC = 1.6           # kết thúc: chậm dần rồi dừng
+    END_SPEED = 0.30
+    RAMP_ACC = 0.40         # tỷ lệ thời gian tăng tốc / giảm tốc của mỗi chặng
+    RAMP_DEC = 0.42
+    LEG_POW = 0.6
+    FIRST_LEG_W = 1.4       # chặng rời Mặt Trời & chặng mở toàn cảnh cuối được thêm thời gian
+    LAST_LEG_W = 2.4
+    SUN_C = Vector((0.0, 0.0, 0.535))
 
-    def __init__(self, duration, label_points):
+    def __init__(self, duration, stops):
         self.tan_h, self.tan_v = view_tangents()
         self.T = float(duration)
-        self.stops = []
-        self._build(list(label_points))
+        self.stops = list(stops)
+        self._make_keys()
+        self._sample_path()
+        self._build_timing()
 
-    # ---- tư thế máy quay khi cách Mặt Trời D mét ----
-    def pose(self, D):
-        H = 1.45 + 0.00979 * D ** 1.447
-        lnD = math.log(D)
-        s_open = smoothstep(math.log(CAM_START_D), math.log(30.0), lnD)
-        # lệch ngang: bắt đầu giữa người & Mặt Trời, sau đó dạt nhẹ sang phải tuyến
-        y = lerp(-0.42, 0.0, s_open) + 0.035 * D * smoothstep(math.log(6.0), math.log(80.0), lnD)
-        cam = Vector((D, y, H))
-        sun_c = Vector((0.0, 0.0, 0.535))
-        # mục tiêu ngắm ban đầu: giữa người và Mặt Trời
-        tgt_y = lerp(-0.45, 0.0, s_open)
-        # góc của Mặt Trời so với tâm khung hình (độ)
-        theta = lerp(0.0, 17.0, smoothstep(math.log(CAM_START_D), math.log(70.0), lnD))
-        theta = lerp(theta, 10.5, smoothstep(math.log(900.0), math.log(CAM_END_D), lnD))
-        horiz = Vector((0.0 - D, tgt_y - y, 0.0))
+    # ---- các điểm khoá: (x, lệch ngang y, độ cao h, góc Mặt Trời th, điểm ngắm ty) ----
+    def _make_keys(self):
+        th_stop = math.degrees(math.atan(self.SUN_Y * self.tan_v))
+        th_end = math.degrees(math.atan(self.SUN_Y_END * self.tan_v))
+        dep = math.radians(STOP_DEPRESSION_DEG)
+        K = [dict(x=CAM_START_D, y=-0.42, h=1.5, th=0.0, ty=-0.45, e0=2.0)]
+        for s in self.stops:
+            dx = s['L'] * math.cos(dep)
+            K.append(dict(x=s['d'] + dx, y=STOP_LATERAL * dx, h=s['zc'] + s['L'] * math.sin(dep),
+                          th=th_stop, ty=0.0, e0=s['L'], d0=0.6 * s['L']))
+        K.append(dict(x=CAM_END_X, y=CAM_END_Y, h=CAM_END_H, th=th_end, ty=0.0, end=True))
+        self.keys = K
+        self.res = []
+        for j in range(len(K) - 1):     # sai số đầu mút của phép bo tròn -> bù tuyến tính
+            self.res.append((K[j]['h'] - self._h_raw(j, K[j]['x']), K[j + 1]['h'] - self._h_raw(j, K[j + 1]['x'])))
+
+    def _h_raw(self, j, x):
+        a, b = self.keys[j], self.keys[j + 1]
+        eps, dlt = max(x - a['x'], 0.0), max(b['x'] - x, 0.0)
+        climb = a['h'] + self.CLIMB * (math.hypot(eps, a['e0']) - a['e0'])
+        if b.get('end'):
+            span = b['x'] - a['x']
+            u = min(eps / span, 1.0)
+            extra = b['h'] - (a['h'] + self.CLIMB * (math.hypot(span, a['e0']) - a['e0']))
+            return climb + extra * u * u * (3.0 - 2.0 * u)
+        dive = b['h'] + self.DIVE * (math.hypot(dlt, b['d0']) - b['d0'])
+        q = self.SOFT
+        return (climb ** -q + dive ** -q) ** (-1.0 / q)
+
+    def _point(self, j, x):
+        a, b = self.keys[j], self.keys[j + 1]
+        x = min(max(x, a['x']), b['x'])
+        lin = (x - a['x']) / (b['x'] - a['x'])
+        s = smootherstep(math.log(x / a['x']) / math.log(b['x'] / a['x']))
+        ra, rb = self.res[j]
+        h = self._h_raw(j, x) + ra * (1.0 - lin) + rb * lin
+        return (x, lerp(a['y'], b['y'], s), h, lerp(a['th'], b['th'], s), lerp(a['ty'], b['ty'], s))
+
+    # ---- quãng "trôi thị giác" S dọc đường bay ----
+    def _sample_path(self):
+        self.tab, self.S_keys = [], [0.0]
+        S, prev, prev_scr = 0.0, None, {}
+        for j in range(len(self.keys) - 1):
+            xa, xb = self.keys[j]['x'], self.keys[j + 1]['x']
+            span = xb - xa
+            near = {i: Vector((self.stops[i]['d'], 0.0, self.stops[i]['zc']))
+                    for i in (j - 1, j) if 0 <= i < len(self.stops)}
+            e = [span * 10.0 ** (-7.0 + 7.0 * i / 1600) for i in range(1601)]
+            xs = sorted(set([xa, xb] + [xa + v for v in e if v < span] + [xb - v for v in e if v < span]))
+            for x in xs:
+                p = self._point(j, x)
+                pose = self._pose(p)
+                scr = {i: self.screen(pose, P) for i, P in near.items()}
+                if prev is not None:
+                    dxy = math.hypot(p[0] - prev[0], p[1] - prev[1])
+                    hm = max(0.5 * (p[2] + prev[2]), 0.01)
+                    dS = math.hypot(dxy / self.K_FLOW, p[2] - prev[2]) / hm
+                    # hành tinh gần đó đang trong khung: tính cả quãng nó trôi trên khung
+                    for i, b in scr.items():
+                        a = prev_scr.get(i)
+                        if a is None or a[2] <= 0.0 or b[2] <= 0.0:
+                            continue
+                        if min(abs(a[1]), abs(b[1])) <= 1.05 and min(abs(a[0]), abs(b[0])) <= 1.05:
+                            dm = math.hypot((b[0] - a[0]) * self.tan_h / self.tan_v, b[1] - a[1])
+                            dS = max(dS, self.W_PLANET * dm)
+                    S += dS
+                self.tab.append((S, j, x))
+                prev, prev_scr = p, scr
+            self.S_keys.append(S)
+
+    def _at_S(self, S):
+        tab = self.tab
+        if S <= tab[0][0]:
+            return self._point(tab[0][1], tab[0][2])
+        if S >= tab[-1][0]:
+            return self._point(tab[-1][1], tab[-1][2])
+        lo, hi = 0, len(tab) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if tab[mid][0] <= S:
+                lo = mid
+            else:
+                hi = mid
+        S0, j0, x0 = tab[lo]
+        S1, j1, x1 = tab[hi]
+        if j0 != j1:
+            return self._point(j0, x0)
+        f = (S - S0) / (S1 - S0) if S1 > S0 else 0.0
+        return self._point(j0, x0 + (x1 - x0) * f)
+
+    # ---- hình học ----
+    def _pose(self, p):
+        x, y, h, th, ty = p
+        cam = Vector((x, y, h))
+        horiz = Vector((-x, ty - y, 0.0))
         hd = horiz.length
-        dep = math.atan2(H - sun_c.z, hd)
-        pitch = dep + math.radians(theta)
+        pitch = math.atan2(h - self.SUN_C.z, hd) + math.radians(th)
         dvec = Vector((horiz.x / hd * math.cos(pitch), horiz.y / hd * math.cos(pitch), -math.sin(pitch)))
-        focus = math.sqrt(hd * hd + (H - sun_c.z) ** 2)       # lấy nét vào Mặt Trời
-        return cam, dvec, focus
+        return cam, dvec, pitch
 
-    def screen_y(self, lam, P):
-        """Toạ độ dọc trên khung hình (-1..1) của điểm P khi máy quay ở D = e^lam."""
-        cam, d, _ = self.pose(math.exp(lam))
+    def screen(self, pose, P):
+        """(x, y, độ sâu) của điểm P trên khung (-1..1)."""
+        cam, d, _ = pose
         up = Vector((0.0, 0.0, 1.0))
         u = (up - d * up.dot(d)).normalized()
+        r = d.cross(u)
         rel = P - cam
-        depth = rel.dot(d)
-        if depth <= 1e-6:
-            return -10.0
-        return rel.dot(u) / (depth * self.tan_v)
+        z = rel.dot(d)
+        if z <= 1e-6:
+            return (0.0, -10.0, z)
+        return (rel.dot(r) / (z * self.tan_h), rel.dot(u) / (z * self.tan_v), z)
 
-    def _stop_at(self, P, lam_max):
-        """lam tại đó nhãn P vừa lên tới LABEL_Y (None nếu chưa tới trước lam_max)."""
-        lam = math.log(max(P.x, CAM_START_D) + 0.3)
-        prev = None
-        while lam < lam_max:
-            if self.screen_y(lam, P) >= self.LABEL_Y:
-                if prev is None:
-                    return lam
-                lo, hi = prev, lam
-                for _ in range(40):
-                    mid = 0.5 * (lo + hi)
-                    if self.screen_y(mid, P) >= self.LABEL_Y:
-                        hi = mid
-                    else:
-                        lo = mid
-                return 0.5 * (lo + hi)
-            prev = lam
-            lam += 0.004
-        return None
+    def _dwell_speed(self, Sj, s):
+        P = Vector((s['d'], 0.0, s['zc']))
+        e = 1e-3
+        y1 = self.screen(self._pose(self._at_S(Sj - e)), P)[1]
+        y2 = self.screen(self._pose(self._at_S(Sj + e)), P)[1]
+        dy = abs(y2 - y1) / (2.0 * e)
+        return min(max(self.READ_SPEED / max(dy, 1e-6), 0.005), 2.0)
 
-    def _slow_speed(self, lam, P):
-        """Tốc độ (đơn vị ln D / giây) để nhãn P trôi trên màn hình đúng READ_SPEED."""
-        e = 0.002
-        dy = (self.screen_y(lam + e, P) - self.screen_y(lam - e, P)) / (2.0 * e)
-        return min(max(self.READ_SPEED / max(abs(dy), 1e-6), 0.008), 0.3)
-
-    def _build(self, label_points):
-        lam0, lamE = math.log(CAM_START_D), math.log(CAM_END_D)
-        for P in label_points:
-            lam = self._stop_at(P, lamE - 0.08)
-            if lam is not None and lam > lam0 + 0.3:
-                self.stops.append((lam, self._slow_speed(lam, P)))
-        self.stops.sort()
-        v0 = 0.05
-        vE = self._slow_speed(lamE, label_points[-1]) if label_points else 0.1
+    # ---- nhịp thời gian: các đoạn chậm (mở đầu, mỗi hành tinh, kết) nối bằng các chặng bay ----
+    def _build_timing(self):
+        Sk = self.S_keys
         t_open, t_end, t_stop = self.OPEN_SEC, self.END_SEC, PLANET_DWELL_SEC
         fixed = t_open + t_end + len(self.stops) * t_stop
         if fixed > 0.55 * self.T:           # video quá ngắn: rút gọn các đoạn chậm
             k = 0.55 * self.T / fixed
             t_open, t_end, t_stop = t_open * k, t_end * k, t_stop * k
             fixed = 0.55 * self.T
-        # các đoạn chậm: (lam đầu, lam cuối, tốc độ, thời lượng, kiểu)
-        holds = [(lam0, lam0 + v0 * t_open, v0, t_open, 'const')]
-        for lam, v in self.stops:
-            holds.append((lam - 0.5 * v * t_stop, lam + 0.5 * v * t_stop, v, t_stop, 'const'))
-        holds.append((lamE - 0.5 * vE * t_end, lamE, vE, t_end, 'stop'))
-        # các chặng lướt nhanh nối giữa hai đoạn chậm; thời lượng ~ (quãng đường log)^0.8
+        holds = [(Sk[0], Sk[0] + self.OPEN_SPEED * t_open, self.OPEN_SPEED, t_open, 'const')]
+        self.dwell = []
+        for i, s in enumerate(self.stops):
+            v = self._dwell_speed(Sk[i + 1], s)
+            self.dwell.append(v)
+            holds.append((Sk[i + 1] - 0.5 * v * t_stop, Sk[i + 1] + 0.5 * v * t_stop, v, t_stop, 'const'))
+        vE = self.END_SPEED
+        holds.append((Sk[-1] - 0.5 * vE * t_end, Sk[-1], vE, t_end, 'stop'))
         dists = [max(holds[i + 1][0] - holds[i][1], 1e-3) for i in range(len(holds) - 1)]
-        w = [dd ** 0.8 for dd in dists]
-        t_legs = [(self.T - fixed) * wi / sum(w) for wi in w]
+        w = [dd ** self.LEG_POW for dd in dists]
+        w[0] *= self.FIRST_LEG_W
+        w[-1] *= self.LAST_LEG_W
+        self.leg_times = [(self.T - fixed) * wi / sum(w) for wi in w]
         segs = []
-        for i, h in enumerate(holds):
-            if h[4] == 'const':
-                segs.append((h[3], (lambda x, v=h[2]: v)))
+        for i, hd in enumerate(holds):
+            if hd[4] == 'const':
+                segs.append((hd[3], (lambda u, v=hd[2]: v)))
             else:
-                segs.append((h[3], (lambda x, v=h[2]: v * (1.0 - smootherstep(x)))))
+                segs.append((hd[3], (lambda u, v=hd[2]: v * (1.0 - smootherstep(u)))))
             if i < len(dists):
-                va, vb, T, dd = h[2], holds[i + 1][2], t_legs[i], dists[i]
-                r = self.RAMP
-                A = max((dd / T - 0.5 * (va + vb)) / (1.0 - r), 0.0)
+                va, vb, T, dd = hd[2], holds[i + 1][2], self.leg_times[i], dists[i]
+                ra, rd = self.RAMP_ACC, self.RAMP_DEC
+                A = max((dd / T - 0.5 * (va + vb)) / (1.0 - 0.5 * (ra + rd)), 0.0)
 
-                def leg(x, va=va, vb=vb, A=A, r=r):
-                    p = smootherstep(x / r) if x < r else (smootherstep((1.0 - x) / r) if x > 1.0 - r else 1.0)
-                    return va + (vb - va) * smootherstep(x) + A * p
+                def leg(u, va=va, vb=vb, A=A, ra=ra, rd=rd):
+                    if u < ra:
+                        p = smootherstep(u / ra)
+                    elif u > 1.0 - rd:
+                        p = smootherstep((1.0 - u) / rd)
+                    else:
+                        p = 1.0
+                    return va + (vb - va) * smootherstep(u) + A * p
                 segs.append((T, leg))
-        # tích phân vận tốc -> lam(t)
-        ts, lams = [0.0], [lam0]
-        t, lam = 0.0, lam0
+        ts, Ss = [0.0], [Sk[0]]
+        t, S = 0.0, Sk[0]
         for T, vf in segs:
             m = max(4, int(T * 600))
             dt = T / m
             for j in range(m):
-                lam += 0.5 * (vf(j / m) + vf((j + 1) / m)) * dt
+                S += 0.5 * (vf(j / m) + vf((j + 1) / m)) * dt
                 t += dt
                 ts.append(t)
-                lams.append(lam)
-        k = (lamE - lam0) / (lams[-1] - lam0)
+                Ss.append(S)
+        k = (Sk[-1] - Sk[0]) / (Ss[-1] - Sk[0])
         self.ts = ts
-        self.lams = [lam0 + (x - lam0) * k for x in lams]
+        self.Ss = [Sk[0] + (x - Sk[0]) * k for x in Ss]
 
-    def lam_at(self, t):
+    def S_at(self, t):
         ts = self.ts
         if t <= 0.0:
-            return self.lams[0]
+            return self.Ss[0]
         if t >= ts[-1]:
-            return self.lams[-1]
+            return self.Ss[-1]
         lo, hi = 0, len(ts) - 1
         while hi - lo > 1:
             mid = (lo + hi) // 2
@@ -1543,19 +1698,43 @@ class CameraPath:
             else:
                 hi = mid
         f = (t - ts[lo]) / (ts[hi] - ts[lo])
-        return self.lams[lo] * (1.0 - f) + self.lams[hi] * f
+        return self.Ss[lo] * (1.0 - f) + self.Ss[hi] * f
 
     def state(self, t):
-        """(vị trí, hướng nhìn, khoảng lấy nét) tại giây thứ t."""
-        return self.pose(math.exp(self.lam_at(t)))
+        """(vị trí, hướng nhìn, góc chúc) tại giây thứ t."""
+        return self._pose(self._at_S(self.S_at(t)))
+
+    def focus(self, t):
+        """(khoảng lấy nét, khoảng gần nhất cần rõ): nét vào hành tinh / Mặt Trời đang thấy rõ trong khung,
+        nếu không thì vào mặt đất giữa khung."""
+        pose = self.state(t)
+        cam, _, pitch = pose
+        best = None
+        cands = [(Vector((s['d'], 0.0, s['zc'])), s['R']) for s in self.stops]
+        if cam.x < 25.0:
+            cands.append((self.SUN_C, 0.5))
+        for P, R in cands:
+            sx, sy, z = self.screen(pose, P)
+            if z <= 0.0 or abs(sx) > 1.05 or abs(sy) > 1.05:
+                continue
+            if 2.0 * R / (2.0 * z * self.tan_v) * 1920.0 < 8.0:
+                continue
+            dist = (P - cam).length
+            if best is None or dist < best:
+                best = dist
+        bottom = cam.z / math.sin(min(max(pitch + math.atan(self.tan_v), 0.05), 1.5))
+        if best is None:
+            best = cam.z / math.sin(max(pitch, math.radians(3.0)))
+        best = min(max(best, 0.05), 5000.0)
+        return best, min(0.5 * best, bottom)
 
 
-def build_camera(scene, label_points):
+def build_camera(scene, stops):
     cd = bpy.data.cameras.new("Camera")
     cd.lens = FOCAL_MM
     cd.sensor_fit = 'AUTO'
     cd.sensor_width = 36.0
-    cd.clip_start = 0.05
+    cd.clip_start = 0.01
     cd.clip_end = 300000.0
     cd.dof.use_dof = True
     cd.dof.aperture_fstop = 2.8
@@ -1568,23 +1747,47 @@ def build_camera(scene, label_points):
         bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
     except Exception:
         pass
-    path = CameraPath(DURATION_SEC, label_points)
+    path = CameraPath(DURATION_SEC, stops)
     n_frames = scene.frame_end - scene.frame_start + 1
+    times = [path.T * k / max(1, n_frames - 1) for k in range(n_frames)]
+    # lấy nét: làm mượt theo thang log để chuyển nét êm (như người kéo nét)
+    raw = [path.focus(t) for t in times]
+    rad = max(1, int(round(0.15 * FPS)))
+
+    def smooth(vals):
+        out = []
+        for k in range(len(vals)):
+            acc, wsum = 0.0, 0.0
+            for j in range(max(0, k - 2 * rad), min(len(vals), k + 2 * rad + 1)):
+                wgt = math.exp(-0.5 * ((j - k) / rad) ** 2)
+                acc += wgt * math.log(vals[j])
+                wsum += wgt
+            out.append(math.exp(acc / wsum))
+        return out
+    focus = smooth([r[0] for r in raw])
+    near = smooth([r[1] for r in raw])
+    fl = FOCAL_MM / 1000.0
+    coc = 0.08e-3                         # vòng nhoè cho phép trên cảm biến 36 mm (m)
     prev = None
-    for k in range(n_frames):
+    for k, t in enumerate(times):
         f = scene.frame_start + k
-        pos, dvec, focus = path.state(path.T * k / max(1, n_frames - 1))
+        pos, dvec, _ = path.state(t)
         q = dvec.to_track_quat('-Z', 'Y')
         e = q.to_euler('XYZ', prev) if prev is not None else q.to_euler('XYZ')
         prev = e
         cam.location = pos
         cam.rotation_euler = e
-        cd.dof.focus_distance = focus
+        s, dn = focus[k], min(near[k], 0.95 * focus[k])
+        # khẩu độ đủ nhỏ để rõ từ khoảng gần nhất cần thấy tới vô cực (đặc trưng chụp cận cảnh)
+        fstop = fl * fl * (s - dn) / (coc * dn * max(s - fl, 1e-4))
+        cd.dof.focus_distance = s
+        cd.dof.aperture_fstop = min(max(fstop, 2.8), 64.0)
         cam.keyframe_insert("location", frame=f)
         cam.keyframe_insert("rotation_euler", frame=f)
         cd.dof.keyframe_insert("focus_distance", frame=f)
+        cd.dof.keyframe_insert("aperture_fstop", frame=f)
     build_sun_glow(scene, path, n_frames)
-    return cam
+    return cam, path
 
 
 def build_sun_glow(scene, path, n_frames):
@@ -1629,13 +1832,13 @@ def build_sun_glow(scene, path, n_frames):
             setattr(ob, attr, False)
     ob.rotation_mode = 'QUATERNION'
     sun_c = Vector((0.0, 0.0, 0.535))
-    near = 6.0
     ang = math.tan(math.radians(1.3))
     for k in range(n_frames):
         f = scene.frame_start + k
         pos, _, _ = path.state(path.T * k / max(1, n_frames - 1))
         to_sun = sun_c - pos
         dist = to_sun.length
+        near = min(max(2.5 * pos.z, 0.12), 6.0)     # đủ gần để không bị mặt đất che khi máy quay sát đất
         ob.location = pos + to_sun.normalized() * near
         s = near * ang
         ob.scale = (s, s, s)
@@ -1833,10 +2036,10 @@ def build_scene():
     log("Dựng Mặt Trời Ø1 m, người 1.75 m…")
     build_sun_model(scene)
     build_person(scene, location=(0.05, -1.0, 0.0), face_towards=(-1.2, 0.05, 0.0))
-    log("Dựng hành tinh, cọc mốc, nhãn khoảng cách, quỹ đạo…")
-    label_points = build_markers(scene)
-    log("Dựng đường máy quay pull-back…")
-    build_camera(scene, label_points)
+    log("Dựng hành tinh (đúng tỷ lệ), cọc mốc, nhãn khoảng cách, quỹ đạo…")
+    stops = build_markers(scene)
+    log("Dựng đường bay máy quay…")
+    build_camera(scene, stops)
     build_compositor(scene)
     log(f"Dựng cảnh xong sau {time.time() - t0:.1f} s")
     return scene
