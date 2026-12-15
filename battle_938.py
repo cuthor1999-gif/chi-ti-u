@@ -2376,6 +2376,8 @@ def _set_const(idblock, const_frames):
 # =============================================================================
 CAMS = {}
 CAM_TRACKS = {}
+CAM_LENS = {}
+CAM_SUBJECT = {}     # shot -> thuyền phải luôn nằm trong khung (kiểm tra ở QA)
 
 
 def bpos(b, f):
@@ -2442,6 +2444,7 @@ def make_camera(name, shot, keys, topdown=False, fstop=8.0, focus=None):
     keyframes(cd, "dof.focus_distance", fr, fd)
     CAMS[shot] = ob
     CAM_TRACKS[shot] = (fr, pos, tgt)
+    CAM_LENS[shot] = lens
     return ob
 
 
@@ -2499,11 +2502,21 @@ def build_cameras():
         return min(np.hypot(*(bpos(o, f)[:2] - p[:2])) for o in BOATS if o is not b)
     hero_b = max(eg, key=lambda b: min(clearance(b, 601), clearance(b, 655)))
     keys = []
-    for f, off_r, off_f, hgt in ((601, 13, -10, 1.7), (628, 12, -4, 1.5), (655, 11.5, 3, 1.4)):
+    # camera bám phía sau-bên phải, nhìn dọc hướng lao lên: thuyền chính nằm ở 1/3 trái khung,
+    # đoàn thuyền địch phía trước; offset nhỏ dần -> cảm giác đẩy vào (push-in)
+    for f in range(601, 656, 9):
+        t = (f - 601) / 54.0
+        off_r = 5.0 - 0.9 * t; off_f = -16.0 + 3.5 * t; hgt = 1.65 - 0.2 * t
         p = bpos(hero_b, f); h = bhead(hero_b, f)
-        keys.append((f, p + right(h) * off_r + fwd(h) * off_f + np.array([0, 0, hgt]), p + fwd(h) * 26 + np.array([0, 0, 2.0]), 27.0, -2.0))
+        keys.append((f, p + right(h) * off_r + fwd(h) * off_f + np.array([0, 0, hgt]),
+                     p + fwd(h) * 48 - right(h) * 4.5 + np.array([0, 0, 2.2]), 27.0, -2.0))
+    if keys[-1][0] != 655:
+        f = 655; p = bpos(hero_b, f); h = bhead(hero_b, f)
+        keys.append((f, p + right(h) * 4.6 + fwd(h) * -11.5 + np.array([0, 0, 1.45]),
+                     p + fwd(h) * 48 - right(h) * 2.0 + np.array([0, 0, 2.2]), 27.0, -2.0))
     make_camera("CAM_S4b_LowTracking", "SH4b", keys, fstop=4.0,
                 focus=lambda f, p: float(np.linalg.norm(bpos(hero_b, f) - p)))
+    CAM_SUBJECT["SH4b"] = hero_b
     # ---------- SH4c: top-down vuông góc ----------
     tc = C(85, 0.05, 0.0)
     make_camera("CAM_S4c_TopDown", "SH4c", [
@@ -2538,6 +2551,7 @@ def build_cameras():
         (835, c5 + np.array([240, -820, 470]), c5 + np.array([-150, 250, 0]), 25.0),
         (900, c5 + np.array([620, -2250, 1650]), c5 + np.array([-520, 950, 0]), 24.0),
     ], fstop=16.0)
+    CAM_SUBJECT["SH4d"] = hh
     OBJ["hero_ship"] = hero; OBJ["hh"] = hh
     return CAMS
 
@@ -2940,6 +2954,22 @@ def run_qa():
                     mind, who = dd, (b.name, int(f))
         if mind < 3.0:
             issues.append(f"camera quá gần {who}: {mind:.2f} m")
+        subj = CAM_SUBJECT.get(shot)
+        if subj is not None:            # bố cục: thuyền chính phải nằm trong khung dọc 9:16
+            xs = []
+            for i, f in enumerate(fr):
+                fw = tgt[i] - pos[i]; fw = fw / np.linalg.norm(fw)
+                rt = np.cross(fw, [0.0, 0.0, 1.0]); rt /= np.linalg.norm(rt)
+                up = np.cross(rt, fw)
+                rel = bpos(subj, int(f)) - pos[i]
+                zc = float(rel @ fw)
+                x = float(rel @ rt) / max(zc, 1e-3) * CAM_LENS[shot][i] / (36.0 * 9 / 16 / 2)
+                y = float(rel @ up) / max(zc, 1e-3) * CAM_LENS[shot][i] / (36.0 / 2)
+                xs.append(x)
+                if zc <= 0 or abs(x) > 0.8 or abs(y) > 0.85:
+                    issues.append(f"f{f}: {subj.name} lệch khung (x={x:.2f}, y={y:.2f})")
+            rep.setdefault("framing", {})[shot] = {"range": [round(min(xs), 2), round(max(xs), 2)],
+                                                  "x_every_6": [round(v, 2) for v in xs[::6]]}
         rep["camera"][shot] = {"min_terrain_clearance": round(float(clear_t.min()), 2),
                                "min_boat_clearance": round(float(mind), 2), "issues": issues[:12], "n_issues": len(issues)}
     # mốc âm thanh: lúc camera cảnh 3 nhô lên khỏi mặt nước
