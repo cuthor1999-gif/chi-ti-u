@@ -1,6 +1,6 @@
 # downloaded rasters and build caches (re-created by fetch_data.py / build_assets.py)
 pullback3d/data/
 pullback3d/cache/
-pullback3d/out/still_*
+pullback3d/out/
 __pycache__/
 *.pyc
