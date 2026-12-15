@@ -1,0 +1,8 @@
+# khung hình render (vài GB) — tạo lại bằng scripts/render.py
+render/
+# file sao lưu của Blender, cache Python
+*.blend1
+__pycache__/
+# âm thanh trung gian (tạo lại bằng scripts/audio.py)
+assets/audio/mix_pre.wav
+assets/audio/music_raw.wav
