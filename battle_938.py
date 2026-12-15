@@ -15,16 +15,21 @@ Script dựng TOÀN BỘ project Blender bằng code:
   * LIGHTING    bầu trời vật lý + mặt trời thay đổi theo từng cảnh
   * CAMERAS     8 camera/shot (aerial, zoom, orbit, top-down, underwater, tracking, pull-back)
   * PARTICLES   bọt nước bắn (particle system), khói volumetric
-  * TEXT        chữ tiêu đề 3D (scene overlay, ghép bằng compositor)
+  * TEXT        chữ tiêu đề 3D (scene "TEXT_OVERLAY" riêng, render RGBA 1080x1920 để luôn sắc nét)
 
 LƯU Ý LỊCH SỬ: Địa hình, dòng sông và cách bố trí bãi cọc chỉ là MÔ PHỎNG MINH HỌA lấy
 cảm hứng từ vùng cửa sông Bạch Đằng. Đây KHÔNG phải bản đồ địa hình chính xác năm 938;
 vị trí chính xác trận địa cọc năm 938 hiện chưa được khảo cổ học xác định.
 
-Chạy:
-  blender -b -P battle_938.py -- [--quality final|preview|draft] [--lite] [--no-save]
-                                 [--stills 1,75,150 --out DIR] [--render --frames 1-900]
-  python3 battle_938.py [...]            # khi dùng module bpy (pip install bpy==5.3.*)
+Chạy (Blender 5.x, hoặc module bpy==5.3.* trong Python 3.13):
+  blender -b -P battle_938.py -- [tùy chọn]        |   python3 battle_938.py [tùy chọn]
+    --quality hq|fine|final|preview|draft   độ phân giải/samples (mặc định final = 540x960, 10 spp + OIDN)
+    --lite                                  hình học thưa để thử nhanh
+    --no-save / --save PATH                 lưu battle_938.blend (nén)
+    --stills 75,240,430 --out DIR           render ảnh thử
+    --render --frames 1-900 --out DIR       render PNG sequence (có thể chạy song song, use_placeholder)
+    --text-pass --text-out DIR              render lớp chữ RGBA 1080x1920
+  Sau đó: python3 audio.py && python3 make_video.py   → battle_938.mp4
 """
 import argparse
 import json
@@ -59,10 +64,14 @@ SHOTS = [("SH1", 1, 150), ("SH2", 151, 330), ("SH3", 331, 540), ("SH4a", 541, 60
          ("SH4b", 601, 655), ("SH4c", 656, 705), ("SH4d", 706, 780), ("SH5", 781, 900)]
 SHOT_RANGE = {n: (a, b) for n, a, b in SHOTS}
 
+# res = độ phân giải render cảnh 3D (sau đó upscale lanczos lên 1080x1920 khi ghép video);
+# lớp chữ luôn render riêng ở 1080x1920 để sắc nét. "hq" = render thẳng 1080x1920 (máy mạnh/GPU).
 QUALITY = {
-    "final":   dict(pct=100, samples=40, thresh=0.035, min_samples=12, mblur=True),
-    "preview": dict(pct=50, samples=16, thresh=0.06, min_samples=6, mblur=False),
-    "draft":   dict(pct=25, samples=6, thresh=0.12, min_samples=2, mblur=False),
+    "hq":      dict(res=(1080, 1920), samples=32, thresh=0.03, min_samples=12, mblur=True),
+    "fine":    dict(res=(720, 1280), samples=16, thresh=0.045, min_samples=6, mblur=True),
+    "final":   dict(res=(540, 960), samples=10, thresh=0.06, min_samples=4, mblur=True),
+    "preview": dict(res=(540, 960), samples=8, thresh=0.06, min_samples=4, mblur=False),
+    "draft":   dict(res=(270, 480), samples=6, thresh=0.12, min_samples=2, mblur=False),
 }
 
 
@@ -79,6 +88,8 @@ def get_args():
     p.add_argument("--frames", default=None, help="khoảng frame khi --render, ví dụ 1-900")
     p.add_argument("--out", default=os.path.join(ROOT, "render", "frames"))
     p.add_argument("--no-bake", action="store_true")
+    p.add_argument("--text-pass", action="store_true", help="render lớp chữ RGBA 1080x1920 vào --text-out")
+    p.add_argument("--text-out", default=os.path.join(ROOT, "render", "text"))
     return p.parse_known_args(argv)[0]
 
 
@@ -784,15 +795,21 @@ def mat_terrain():
     pos = g.outputs["Position"]
     z = n.sep(pos).outputs[2]
     nz = n.sep(g.outputs["Normal"]).outputs[2]
-    big = n.noise(pos, scale=0.0035, detail=6, rough=0.62).outputs[0]
-    mid = n.noise(pos, scale=0.03, detail=5, rough=0.55).outputs[0]
-    fine = n.noise(pos, scale=0.55, detail=7, rough=0.62).outputs[0]
-    patch = n.noise(pos, scale=0.012, detail=3, rough=0.5).outputs[0]
+    big = n.noise(pos, scale=0.0035, detail=3, rough=0.62).outputs[0]
+    mid = n.noise(pos, scale=0.03, detail=3, rough=0.55).outputs[0]
+    fine = n.noise(pos, scale=0.55, detail=3, rough=0.62).outputs[0]
+    patch = n.noise(pos, scale=0.012, detail=2, rough=0.5).outputs[0]
     land = n.ramp(big, [(0.30, (0.085, 0.12, 0.035)), (0.48, (0.15, 0.16, 0.06)), (0.62, (0.23, 0.2, 0.1)),
                         (0.75, (0.11, 0.13, 0.05))])
-    forest_f = n.maprange(patch, 0.52, 0.62, 0, 1)
-    land = n.mixc(forest_f, land, (0.035, 0.065, 0.025))
-    land = n.mixc(n.maprange(fine, 0.35, 0.75, 0, 0.35), land, (0.05, 0.06, 0.03), "MULTIPLY")
+    # tán rừng (sú vẹt/rừng đầm lầy) nhìn từ trên cao: các khóm tối, có gờ nổi để bắt nắng xiên
+    clump = n.noise(pos, scale=0.085, detail=2, rough=0.6).outputs[0]
+    clump2 = n.noise(pos, scale=0.3, detail=1, rough=0.55).outputs[0]
+    canopy = n.math("MULTIPLY", n.maprange(clump, 0.36, 0.56, 0, 1), n.maprange(patch, 0.28, 0.42, 0, 1))
+    canopy = n.math("MULTIPLY", canopy, n.maprange(z, 0.25, 0.7, 0, 1))
+    canopy_c = n.ramp(n.math("ADD", n.math("MULTIPLY", clump, 0.7), n.math("MULTIPLY", clump2, 0.3)),
+                      [(0.35, (0.016, 0.03, 0.013)), (0.6, (0.036, 0.06, 0.024)), (0.8, (0.06, 0.085, 0.034))])
+    land = n.mixc(canopy, land, canopy_c)
+    land = n.mixc(n.maprange(fine, 0.35, 0.75, 0, 0.3), land, (0.05, 0.06, 0.03), "MULTIPLY")
     mud = n.ramp(fine, [(0.35, (0.045, 0.037, 0.028)), (0.65, (0.095, 0.078, 0.056))])
     silt = (0.07, 0.068, 0.055)
     mudc = n.mixc(n.maprange(z, -3.5, -1.0, 0, 1), silt, mud)
@@ -806,8 +823,9 @@ def mat_terrain():
     rockc = n.ramp(fine, [(0.3, (0.24, 0.235, 0.22)), (0.7, (0.42, 0.41, 0.38))])
     col = n.mixc(f_rock, col, rockc)
     rough = n.mixf(f_land, n.maprange(z, -0.5, 0.35, 0.22, 0.45), 0.88)
-    hgt = n.math("ADD", n.math("MULTIPLY", fine, 1.0), n.math("MULTIPLY", mid, 0.4))
-    nor = n.bump(hgt, strength=0.35, dist=0.15)
+    nor = n.bump(fine, strength=0.35, dist=0.15)
+    nor = n.bump(n.math("ADD", clump, n.math("MULTIPLY", clump2, 0.35)), strength=n.math("MULTIPLY", canopy, 0.7),
+                 dist=2.5, normal=nor)
     bsdf = n.principled(col, rough, normal=nor, spec=0.45)
     n.out_material(bsdf)
     return m
@@ -819,15 +837,26 @@ def mat_water(hmaps):
     t = time_value(n)
     sp = n.sep(pos)
     # sóng: nhiều tầng noise 4D theo thời gian + hướng gió
-    drift = n.comb(n.math("MULTIPLY", t, 0.55), n.math("MULTIPLY", t, 0.9), 0.0)
+    drift = n.comb(n.math("MULTIPLY", t, 0.55), n.math("MULTIPLY", t, 0.9), n.math("MULTIPLY", t, 0.12))
     p2 = n.vmath("SUBTRACT", pos, drift).outputs[0]
-    r1 = n.noise(p2, scale=0.32, detail=3, rough=0.55, w=n.math("MULTIPLY", t, 0.45), dim="4D").outputs[0]
-    r2 = n.noise(pos, scale=1.7, detail=2, rough=0.5, w=n.math("MULTIPLY", t, 1.3), dim="4D").outputs[0]
-    sw = n.noise(pos, scale=0.04, detail=2, rough=0.5, w=n.math("MULTIPLY", t, 0.12), dim="4D").outputs[0]
-    wind = n.noise(pos, scale=0.0025, detail=2, w=n.math("MULTIPLY", t, 0.05), dim="4D").outputs[0]
-    h = n.math("ADD", n.math("ADD", n.math("MULTIPLY", r1, 0.55), n.math("MULTIPLY", r2, 0.22)),
-               n.math("MULTIPLY", sw, 0.9))
-    nor = n.bump(h, strength=n.maprange(wind, 0.35, 0.65, 0.12, 0.32), dist=0.3)
+    # sóng: swell dài (~80 m) + sóng gió (~12 m) + gợn nhỏ (chỉ thấy ở gần camera)
+    cam = n.node("ShaderNodeCameraData")
+    vd = cam.outputs["View Distance"]
+    far = n.maprange(vd, 40.0, 900.0, 0.0, 1.0)            # 0 gần → 1 xa
+    near = n.math("SUBTRACT", 1.0, far)
+    # noise 3D trôi theo các hướng khác nhau (rẻ hơn 4D ~2 lần) — mặt sóng vẫn biến đổi theo thời gian
+    p3 = n.vmath("SUBTRACT", pos, n.comb(n.math("MULTIPLY", t, -0.7), n.math("MULTIPLY", t, 0.45),
+                                          n.math("MULTIPLY", t, 0.25))).outputs[0]
+    p4 = n.vmath("SUBTRACT", pos, n.comb(n.math("MULTIPLY", t, 0.35), n.math("MULTIPLY", t, 1.6),
+                                          n.math("MULTIPLY", t, -0.4))).outputs[0]
+    sw = n.noise(p2, scale=0.012, detail=1, rough=0.5).outputs[0]
+    r1 = n.noise(p3, scale=0.075, detail=2, rough=0.5).outputs[0]
+    r2 = n.noise(p4, scale=0.42, detail=1, rough=0.45).outputs[0]
+    wind = n.noise(p2, scale=0.0025, detail=1).outputs[0]
+    h = n.math("ADD", n.math("ADD", n.math("MULTIPLY", sw, 2.2), n.math("MULTIPLY", r1, 0.75)),
+               n.math("MULTIPLY", r2, n.math("MULTIPLY", near, 0.09)))
+    bstr = n.math("MULTIPLY", n.maprange(wind, 0.35, 0.65, 0.55, 1.0), n.maprange(far, 0, 1, 0.16, 0.07))
+    nor = n.bump(h, strength=bstr, dist=1.0)
     # độ sâu từ heightmap (để tô màu nước nông/sâu & bọt mép bờ)
     (imgG, bG), (imgL, bL) = hmaps
 
@@ -846,17 +875,17 @@ def mat_water(hmaps):
     wz = n.sep(n.objinfo().outputs["Location"]).outputs[2]
     depth = n.math("SUBTRACT", wz, hterr)
     col = n.ramp(n.maprange(depth, 0.0, 7.0, 0, 1), [(0.0, (0.10, 0.085, 0.055)), (0.12, (0.06, 0.06, 0.038)),
-                                                    (0.45, (0.03, 0.038, 0.026)), (1.0, (0.016, 0.024, 0.02))])
-    foam_n = n.noise(p2, scale=0.9, detail=4, w=n.math("MULTIPLY", t, 0.8), dim="4D").outputs[0]
+                                                    (0.45, (0.045, 0.048, 0.03)), (1.0, (0.03, 0.035, 0.024))])
+    foam_n = n.noise(p3, scale=0.9, detail=2).outputs[0]
     foam = n.math("MULTIPLY", n.maprange(depth, 0.45, 0.05, 0, 1), n.maprange(foam_n, 0.45, 0.62, 0, 1))
     col = n.mixc(foam, col, (0.42, 0.40, 0.34))
-    rough = n.math("ADD", n.maprange(wind, 0.3, 0.7, 0.03, 0.11), n.math("MULTIPLY", foam, 0.5))
+    rough = n.math("ADD", n.math("ADD", n.maprange(wind, 0.3, 0.7, 0.05, 0.1), n.math("MULTIPLY", foam, 0.5)),
+                   n.math("MULTIPLY", far, 0.12))
     front = n.principled(col, rough, normal=nor, spec=0.5)
     n.N["Principled BSDF"].inputs["IOR"].default_value = 1.333
     # mặt dưới (nhìn từ dưới nước lên): cửa sổ Snell giả lập + vân sáng caustic
-    vor = n.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1", voronoi_dimensions="4D")
-    n.link(pos, vor.inputs["Vector"]); vor.inputs["Scale"].default_value = 0.8
-    n.link(n.math("MULTIPLY", t, 0.6), vor.inputs["W"])
+    vor = n.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1", voronoi_dimensions="3D")
+    n.link(p3, vor.inputs["Vector"]); vor.inputs["Scale"].default_value = 0.8
     caust = n.maprange(vor.outputs["Distance"], 0.1, 0.6, 1.0, 0.0)
     em = n.node("ShaderNodeEmission")
     n.link(n.mixc(caust, (0.30, 0.42, 0.30), (0.75, 0.86, 0.62)), em.inputs["Color"])
@@ -881,16 +910,17 @@ def mat_volume(name, color, density, aniso=0.5, absorb=None, emission=None):
 
 
 def mat_haze():
+    """Khí quyển xa: volume ĐỒNG NHẤT (mật độ keyframe theo shot). Step rate riêng rất lớn vì
+    volume đồng nhất không cần bước nhỏ — giảm mạnh số tia bóng khi ray-marching."""
     m = new_material("M_Haze"); n = NT(m.node_tree)
-    z = n.sep(n.geo().outputs["Position"]).outputs[2]
-    d0 = n.value(0.00022, "HazeDensity").outputs[0]
-    dens = n.math("MULTIPLY", d0, n.math("EXPONENT", n.math("DIVIDE", n.math("MAXIMUM", z, 0.0), -650.0)))
+    dens = n.value(0.00012, "HazeDensity").outputs[0]
     v = n.node("ShaderNodeVolumePrincipled")
     n.set(v.inputs["Density"], dens)
     v.inputs["Color"].default_value = (0.78, 0.82, 0.9, 1)
     v.inputs["Anisotropy"].default_value = 0.6
     n.out_material(volume=v.outputs[0])
     m.cycles.volume_sampling = "EQUIANGULAR"
+    m.cycles.volume_step_rate = 40.0
     return m
 
 
@@ -901,8 +931,8 @@ def mat_mist():
     sp = n.sep(pos)
     drift = n.comb(n.math("MULTIPLY", t, 2.2), n.math("MULTIPLY", t, 1.1), 0.0)
     p2 = n.vmath("SUBTRACT", pos, drift).outputs[0]
-    nz = n.noise(p2, scale=0.006, detail=4, rough=0.55).outputs[0]
-    nz2 = n.noise(p2, scale=0.03, detail=3).outputs[0]
+    nz = n.noise(p2, scale=0.006, detail=2, rough=0.55).outputs[0]
+    nz2 = n.noise(p2, scale=0.03, detail=1).outputs[0]
     amt = n.value(1.0, "MistAmount").outputs[0]
     wl = n.value(0.0, "WaterZ").outputs[0]
     hz = n.math("MAXIMUM", n.math("SUBTRACT", sp.outputs[2], wl), 0.0)
@@ -933,7 +963,7 @@ def mat_smoke():
     wpos = n.geo().outputs["Position"]
     rise = n.comb(n.math("MULTIPLY", t, -2.5), 0.0, n.math("MULTIPLY", t, 7.0))
     q = n.vmath("SUBTRACT", wpos, rise).outputs[0]
-    nz = n.noise(q, scale=0.045, detail=5, rough=0.6, distort=0.4).outputs[0]
+    nz = n.noise(q, scale=0.045, detail=2, rough=0.6, distort=0.4).outputs[0]
     shape = n.maprange(nz, 0.35, 0.72, 0.0, 1.0)
     fade_top = n.maprange(h, 0.65, 1.0, 1.0, 0.0)
     amt = n.attr("smoke").outputs["Fac"]
@@ -944,7 +974,7 @@ def mat_smoke():
     v.inputs["Color"].default_value = (0.16, 0.15, 0.14, 1)
     v.inputs["Anisotropy"].default_value = 0.3
     fire = n.math("MULTIPLY", n.math("MULTIPLY", n.maprange(h, 0.0, 0.06, 1.0, 0.0), radial), amt)
-    flick = n.noise(q, scale=0.3, detail=2, w=n.math("MULTIPLY", t, 3.0), dim="4D").outputs[0]
+    flick = n.noise(n.vmath("ADD", q, n.comb(0.0, 0.0, n.math("MULTIPLY", t, -9.0))).outputs[0], scale=0.3, detail=1).outputs[0]
     n.set(v.inputs["Emission Strength"], n.math("MULTIPLY", n.math("MULTIPLY", fire, flick), 60.0))
     v.inputs["Emission Color"].default_value = (1.0, 0.38, 0.08, 1)
     n.out_material(volume=v.outputs[0])
@@ -962,7 +992,7 @@ def mat_wood(name, c_dark, c_light, plank=0.32, rough=0.6, trim=None, algae=True
     w.inputs["Scale"].default_value = 1.0 / plank * 0.16
     w.inputs["Distortion"].default_value = 1.5
     w.inputs["Detail"].default_value = 3
-    grain = n.noise(n.vmath("MULTIPLY", oc, (0.25, 3.0, 3.0)).outputs[0], scale=6.0, detail=6, rough=0.6).outputs[0]
+    grain = n.noise(n.vmath("MULTIPLY", oc, (0.25, 3.0, 3.0)).outputs[0], scale=6.0, detail=2, rough=0.6).outputs[0]
     f = n.math("ADD", n.math("MULTIPLY", w.outputs[1], 0.5), n.math("MULTIPLY", grain, 0.6))
     col = n.ramp(f, [(0.25, c_dark), (0.85, c_light)])
     rnd = n.objinfo().outputs["Random"]
@@ -984,7 +1014,7 @@ def mat_wood(name, c_dark, c_light, plank=0.32, rough=0.6, trim=None, algae=True
 def mat_simple(name, color, rough=0.6, metal=0.0, noise_amt=0.25, scale=8.0, sss=None, spec=0.4, var=0.12):
     m = new_material(name); n = NT(m.node_tree)
     tc = n.texco()
-    nz = n.noise(tc.outputs["Object"], scale=scale, detail=4).outputs[0]
+    nz = n.noise(tc.outputs["Object"], scale=scale, detail=2).outputs[0]
     c2 = tuple(c * (1 - noise_amt) for c in color)
     col = n.ramp(nz, [(0.3, c2), (0.7, color)])
     rnd = n.objinfo().outputs["Random"]
@@ -1001,8 +1031,8 @@ def mat_sail(name, c1, c2, battens=7):
     v = sp.outputs[1]
     stripes = n.math("FRACT", n.math("MULTIPLY", v, battens))
     batten = n.maprange(stripes, 0.0, 0.05, 1, 0)
-    weave = n.noise(n.vmath("MULTIPLY", uv.outputs[0], (40, 40, 1)).outputs[0], scale=3.0, detail=3).outputs[0]
-    stain = n.noise(uv.outputs[0], scale=2.5, detail=5).outputs[0]
+    weave = n.noise(n.vmath("MULTIPLY", uv.outputs[0], (40, 40, 1)).outputs[0], scale=3.0, detail=1).outputs[0]
+    stain = n.noise(uv.outputs[0], scale=2.5, detail=2).outputs[0]
     col = n.ramp(n.math("ADD", n.math("MULTIPLY", weave, 0.4), n.math("MULTIPLY", stain, 0.6)), [(0.3, c2), (0.75, c1)])
     rnd = n.objinfo().outputs["Random"]
     col = n.node("ShaderNodeHueSaturation", inputs={"Hue": n.maprange(rnd, 0, 1, 0.47, 0.53),
@@ -1024,7 +1054,7 @@ def mat_flag():
     border = n.math("MAXIMUM", n.maprange(sp.outputs[1], 0.0, 0.1, 1, 0), n.maprange(sp.outputs[1], 0.9, 1.0, 0, 1))
     base = oi.outputs["Color"]
     col = n.mixc(n.math("MULTIPLY", border, 0.85), base, (0.75, 0.55, 0.12))
-    wear = n.noise(uv.outputs[0], scale=4.0, detail=4).outputs[0]
+    wear = n.noise(uv.outputs[0], scale=4.0, detail=2).outputs[0]
     col = n.mixc(n.maprange(wear, 0.4, 0.8, 0, 0.3), col, (0.1, 0.08, 0.06), "MULTIPLY")
     bsdf = n.principled(col, 0.7, spec=0.25)
     tr = n.node("ShaderNodeBsdfTranslucent"); n.link(col, tr.inputs["Color"])
@@ -1037,8 +1067,8 @@ def mat_flag():
 def mat_leaf(name, c1, c2, rough=0.55, trans=0.25):
     m = new_material(name); n = NT(m.node_tree)
     tc = n.texco()
-    nz = n.noise(tc.outputs["Object"], scale=2.2, detail=5, rough=0.6).outputs[0]
-    fine = n.noise(tc.outputs["Object"], scale=18.0, detail=3).outputs[0]
+    nz = n.noise(tc.outputs["Object"], scale=2.2, detail=2, rough=0.6).outputs[0]
+    fine = n.noise(tc.outputs["Object"], scale=18.0, detail=1).outputs[0]
     col = n.ramp(n.math("ADD", n.math("MULTIPLY", nz, 0.7), n.math("MULTIPLY", fine, 0.3)), [(0.3, c1), (0.75, c2)])
     rnd = n.objinfo().outputs["Random"]
     col = n.node("ShaderNodeHueSaturation", inputs={"Hue": n.maprange(rnd, 0, 1, 0.47, 0.54),
@@ -1056,7 +1086,7 @@ def mat_leaf(name, c1, c2, rough=0.55, trans=0.25):
 def mat_root():
     m = new_material("M_MangroveRoot"); n = NT(m.node_tree)
     tc = n.texco(); sp = n.sep(tc.outputs["Object"])
-    nz = n.noise(tc.outputs["Object"], scale=9.0, detail=5).outputs[0]
+    nz = n.noise(tc.outputs["Object"], scale=9.0, detail=2).outputs[0]
     col = n.ramp(nz, [(0.3, (0.08, 0.065, 0.05)), (0.7, (0.2, 0.17, 0.13))])
     mud = n.maprange(sp.outputs[2], 0.9, 0.2, 0, 1)
     col = n.mixc(mud, col, (0.05, 0.04, 0.03))
@@ -1070,8 +1100,9 @@ def mat_foam():
     pos = n.geo().outputs["Position"]
     t = time_value(n)
     uv = n.node("ShaderNodeUVMap"); sp = n.sep(uv.outputs[0])
-    nz = n.noise(pos, scale=0.9, detail=5, rough=0.6, w=n.math("MULTIPLY", t, 0.7), dim="4D").outputs[0]
-    nz2 = n.noise(pos, scale=0.18, detail=3, w=n.math("MULTIPLY", t, 0.3), dim="4D").outputs[0]
+    pf = n.vmath("SUBTRACT", pos, n.comb(n.math("MULTIPLY", t, 0.4), n.math("MULTIPLY", t, 0.6), n.math("MULTIPLY", t, 0.3))).outputs[0]
+    nz = n.noise(pf, scale=0.9, detail=2, rough=0.6).outputs[0]
+    nz2 = n.noise(pf, scale=0.18, detail=1).outputs[0]
     along = n.maprange(sp.outputs[0], 0.0, 1.0, 1.0, 0.0)
     across = n.maprange(n.math("ABSOLUTE", n.math("SUBTRACT", sp.outputs[1], 0.5)), 0.5, 0.15, 0.0, 1.0)
     mask = n.math("MULTIPLY", n.math("MULTIPLY", along, across), n.attr("wake").outputs["Fac"])
@@ -1138,8 +1169,8 @@ def build_materials():
     m = new_material("M_Limestone"); n = NT(m.node_tree)
     g = n.geo(); pos = g.outputs["Position"]
     nz = n.sep(g.outputs["Normal"]).outputs[2]
-    streak = n.noise(n.vmath("MULTIPLY", pos, (0.6, 0.6, 0.04)).outputs[0], scale=0.6, detail=6).outputs[0]
-    fine = n.noise(pos, scale=0.4, detail=6).outputs[0]
+    streak = n.noise(n.vmath("MULTIPLY", pos, (0.6, 0.6, 0.04)).outputs[0], scale=0.6, detail=3).outputs[0]
+    fine = n.noise(pos, scale=0.4, detail=3).outputs[0]
     col = n.ramp(n.math("ADD", n.math("MULTIPLY", streak, 0.6), n.math("MULTIPLY", fine, 0.4)),
                  [(0.3, (0.16, 0.16, 0.15)), (0.55, (0.38, 0.37, 0.34)), (0.8, (0.5, 0.49, 0.45))])
     veg = n.math("MULTIPLY", n.maprange(nz, 0.35, 0.7, 0, 1), n.maprange(fine, 0.35, 0.55, 0, 1))
@@ -1232,10 +1263,12 @@ def build_heightmaps():
         X, Y = np.meshgrid(xs, ys)
         Z = terrain_height(X.ravel(), Y.ravel(), detail=False).astype(np.float32)
         img = bpy.data.images.new(name, w, hh, float_buffer=True, alpha=False)
+        img.colorspace_settings.name = "Non-Color"      # PHẢI đặt trước khi gán pixel (đổi sau sẽ xóa buffer)
         px = np.zeros((Z.size, 4), np.float32)
         px[:, 0] = Z; px[:, 1] = Z; px[:, 2] = Z; px[:, 3] = 1
         img.pixels.foreach_set(px.ravel())
-        img.colorspace_settings.name = "Non-Color"
+        chk = np.array(img.pixels[:16])
+        assert abs(chk[0] - Z[0]) < 1e-3, "heightmap không ghi được pixel"
         path = os.path.join(ROOT, "assets", name + ".exr")
         img.filepath_raw = path
         img.file_format = "OPEN_EXR"
@@ -1266,6 +1299,7 @@ def build_water():
     uw_mat, _, _ = mat_volume("M_UnderwaterMurk", (0.30, 0.38, 0.22), 0.16, aniso=0.6, absorb=(0.48, 0.55, 0.34))
     uob = new_obj("Underwater_Murk", mb.to_mesh("UnderwaterMurkMesh", [uw_mat]), "RIVER")
     uob.parent = ob
+    keyframes(uob, "hide_render", [F_START, 331, 541], [1, 0, 1], "CONSTANT")
     OBJ["underwater"] = uob
 
 
@@ -1820,7 +1854,7 @@ def build_viet_variant(idx, p):
         mx = L * 0.16
         z0 = sheer_at(mx, xs, sheer)
         mb.cyl((mx, 0, z0 - 0.2), (mx, 0, z0 + L * 0.42), 0.07, 0.05, 6, mi["deck"])
-        add_junk_sail(mb, mx, z0 + 1.0, z0 + L * 0.4, L * 0.26, p.get("sail_ang", 1.4), mi["sail_viet"], camber=0.06)
+        add_junk_sail(mb, mx, z0 + 1.0, z0 + L * 0.4, L * 0.26, p.get("sail_ang", 0.75), mi["sail_viet"], camber=0.06)
     # người chèo (ngồi) & lính đứng
     nr = p["rowers"]
     xs_r = np.linspace(-L * 0.3, L * 0.3, nr)
@@ -1880,20 +1914,20 @@ def wake_mesh(name, L, hb):
 
 
 HAN_VARIANTS = [
-    dict(L=32, B=8.2, masts=3, tiers=2, sail_ang=1.35, fore=True, crew=26),
-    dict(L=27, B=7.0, masts=2, tiers=2, sail_ang=1.15, fore=False, crew=20),
-    dict(L=24, B=6.4, masts=2, tiers=1, sail_ang=1.6, fore=False, crew=16),
-    dict(L=30, B=7.6, masts=3, tiers=1, sail_ang=1.0, fore=True, crew=22),
-    dict(L=26, B=6.8, masts=1, tiers=2, sail_ang=1.45, fore=False, crew=18),
-    dict(L=34, B=8.6, masts=3, tiers=2, sail_ang=1.25, fore=True, crew=30),
+    dict(L=32, B=8.2, masts=3, tiers=2, sail_ang=0.75, fore=True, crew=26),
+    dict(L=27, B=7.0, masts=2, tiers=2, sail_ang=0.6, fore=False, crew=20),
+    dict(L=24, B=6.4, masts=2, tiers=1, sail_ang=0.9, fore=False, crew=16),
+    dict(L=30, B=7.6, masts=3, tiers=1, sail_ang=0.55, fore=True, crew=22),
+    dict(L=26, B=6.8, masts=1, tiers=2, sail_ang=0.8, fore=False, crew=18),
+    dict(L=34, B=8.6, masts=3, tiers=2, sail_ang=0.7, fore=True, crew=30),
 ]
 VIET_VARIANTS = [
     dict(L=13, B=2.3, rowers=6, standing=3, canopy=False, sail=False),
     dict(L=15, B=2.5, rowers=7, standing=4, canopy=True, sail=False),
-    dict(L=12, B=2.1, rowers=5, standing=2, canopy=False, sail=True, sail_ang=1.5),
-    dict(L=16.5, B=2.7, rowers=8, standing=4, canopy=False, sail=True, sail_ang=1.25),
-    dict(L=14, B=2.4, rowers=6, standing=3, canopy=True, sail=True, sail_ang=1.7),
-    dict(L=19, B=3.1, rowers=9, standing=5, canopy=True, sail=True, sail_ang=1.4, drum=True),   # thuyền chỉ huy
+    dict(L=12, B=2.1, rowers=5, standing=2, canopy=False, sail=True, sail_ang=0.85),
+    dict(L=16.5, B=2.7, rowers=8, standing=4, canopy=False, sail=True, sail_ang=0.7),
+    dict(L=14, B=2.4, rowers=6, standing=3, canopy=True, sail=True, sail_ang=0.95),
+    dict(L=19, B=3.1, rowers=9, standing=5, canopy=True, sail=True, sail_ang=0.75, drum=True),   # thuyền chỉ huy
 ]
 
 
@@ -2513,14 +2547,14 @@ def build_cameras():
 # =============================================================================
 # (shot, phương vị mặt trời theo la bàn, độ cao, màu nắng, cường độ, trời, sương, khí quyển, phơi sáng)
 LIGHT_PLAN = [
-    ("SH1", 96, 5.5, (1.0, 0.60, 0.36), 2.6, 0.30, 1.00, 0.00034, 0.25),
-    ("SH2", 104, 12.0, (1.0, 0.77, 0.56), 3.3, 0.30, 0.55, 0.00026, 0.05),
-    ("SH3", 128, 33.0, (1.0, 0.90, 0.80), 3.8, 0.28, 0.20, 0.00020, 0.0),
-    ("SH4a", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
-    ("SH4b", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
-    ("SH4c", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
-    ("SH4d", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
-    ("SH5", 292, 8.5, (1.0, 0.64, 0.36), 3.0, 0.32, 0.30, 0.00024, 0.15),
+    ("SH1", 96, 5.5, (1.0, 0.60, 0.36), 2.6, 0.30, 0.70, 0.00013, 0.25),
+    ("SH2", 104, 12.0, (1.0, 0.77, 0.56), 3.3, 0.30, 0.45, 0.00011, 0.05),
+    ("SH3", 128, 33.0, (1.0, 0.90, 0.80), 3.8, 0.28, 0.20, 0.00008, 0.0),
+    ("SH4a", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.40, 0.00011, 0.0),
+    ("SH4b", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.40, 0.00011, 0.0),
+    ("SH4c", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.40, 0.00011, 0.0),
+    ("SH4d", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.40, 0.00011, 0.0),
+    ("SH5", 292, 8.5, (1.0, 0.64, 0.36), 3.0, 0.32, 0.25, 0.00010, 0.15),
 ]
 
 
@@ -2569,16 +2603,20 @@ def build_lighting(sc):
 
 
 def build_atmosphere(fr):
-    # khí quyển (aerial perspective) — volume rất loãng giảm theo độ cao
+    # khí quyển xa (aerial perspective) — volume đồng nhất, rất loãng
     mb = MB(); mb.box((0, -3000, 1100), (34000, 36000, 2240), 0)
     hz = new_obj("Atmosphere_Haze", mb.to_mesh("HazeBox", [MATS["haze"]]), "ENVIRONMENT")
     hz.visible_shadow = False
+    # tắt haze khi vô hình (dưới nước SH3, top-down SH4c tầm nhìn ngắn) để tiết kiệm thời gian render
+    keyframes(hz, "hide_render", [F_START, 331, 541, 656, 706], [0, 1, 0, 1, 0], "CONSTANT")
+    keyframes(MATS["haze"].node_tree, 'nodes["HazeDensity"].outputs[0].default_value', fr,
+              np.array([p[7] for p in LIGHT_PLAN]), "CONSTANT")
     # sương mù sát mặt sông (bình minh dày, tan dần; khói chiến trận ở cảnh 4)
     mb = MB(); mb.box((0, -1600, 28), (8000, 11000, 64), 0)
     mi = new_obj("MorningMist_Volume", mb.to_mesh("MistBox", [MATS["mist"]]), "ENVIRONMENT")
     mi.visible_shadow = False
-    nt_h = MATS["haze"].node_tree; nt_m = MATS["mist"].node_tree
-    keyframes(nt_h, 'nodes["HazeDensity"].outputs[0].default_value', fr, np.array([p[7] for p in LIGHT_PLAN]), "CONSTANT")
+    keyframes(mi, "hide_render", [F_START, 656, 706], [0, 1, 0], "CONSTANT")
+    nt_m = MATS["mist"].node_tree
     keyframes(nt_m, 'nodes["MistAmount"].outputs[0].default_value', fr, np.array([p[6] for p in LIGHT_PLAN]), "CONSTANT")
     keyframes(nt_m, 'nodes["WaterZ"].outputs[0].default_value', FRAMES, water_level(FRAMES))
 
@@ -2605,6 +2643,7 @@ def build_smoke():
         ob.rotation_euler = (0, 0, math.pi / 2 - wind)
         ob["smoke"] = 0.0
         keyframes(ob, '["smoke"]', [F_START, 540, 545, 600], [0, 0, 0.55, 1.0], "BEZIER")
+        keyframes(ob, "hide_render", [F_START, 541], [1, 0], "CONSTANT")
         ob.visible_shadow = True
 
 
@@ -2675,7 +2714,7 @@ def build_text_scene(main):
     ts.cycles.use_adaptive_sampling = False
     ts.render.film_transparent = True
     ts.render.resolution_x, ts.render.resolution_y = RES_X, RES_Y
-    ts.render.resolution_percentage = Q["pct"]
+    ts.render.resolution_percentage = 100
     ts.frame_start, ts.frame_end = F_START, F_END
     ts.render.fps = FPS
     ts.view_settings.view_transform = "Standard"
@@ -2785,17 +2824,28 @@ def build_compositor(sc, ts):
     n.link(em.outputs[0], bl.inputs["Image"])
     vig = n.math("ADD", n.math("MULTIPLY", bl.outputs[0], 0.4), 0.6)
     mult = n.mixc(1.0, lens.outputs[0], vig, "MULTIPLY")
-    # chữ + bóng đổ mềm
-    rt = n.node("CompositorNodeRLayers"); rt.scene = ts
-    sb = n.node("CompositorNodeBlur"); sb.inputs["Type"].default_value = "Fast Gaussian"
-    sb.inputs["Size"].default_value = (18, 18)
-    n.link(rt.outputs["Alpha"], sb.inputs["Image"])
-    shade = n.math("SUBTRACT", 1.0, n.math("MULTIPLY", sb.outputs[0], 0.55))
-    shaded = n.mixc(1.0, mult, shade, "MULTIPLY")
-    ao = n.node("CompositorNodeAlphaOver")
-    n.link(shaded, ao.inputs["Background"]); n.link(rt.outputs["Image"], ao.inputs["Foreground"])
     go = n.node("NodeGroupOutput")
-    n.link(ao.outputs[0], go.inputs[0])
+    n.link(mult, go.inputs[0])
+    # lớp chữ (scene riêng, 1080x1920 RGBA): chữ + bóng đổ mềm
+    ng2 = bpy.data.node_groups.new("Compositing_TextOverlay", "CompositorNodeTree")
+    ng2.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    ts.compositing_node_group = ng2
+    ts.render.use_compositing = True
+    m = NT(ng2)
+    rt = m.node("CompositorNodeRLayers"); rt.scene = ts
+    sb = m.node("CompositorNodeBlur"); sb.inputs["Type"].default_value = "Fast Gaussian"
+    sb.inputs["Size"].default_value = (22, 22)
+    m.link(rt.outputs["Alpha"], sb.inputs["Image"])
+    sh = m.node("CompositorNodeSetAlpha"); sh.inputs["Type"].default_value = "Replace Alpha"
+    sh.inputs["Image"].default_value = (0.0, 0.0, 0.0, 1.0)
+    m.link(m.math("MULTIPLY", sb.outputs[0], 0.6), sh.inputs["Alpha"])
+    ao = m.node("CompositorNodeAlphaOver")
+    m.link(sh.outputs[0], ao.inputs["Background"]); m.link(rt.outputs["Image"], ao.inputs["Foreground"])
+    go2 = m.node("NodeGroupOutput")
+    m.link(ao.outputs[0], go2.inputs[0])
+    ts.render.image_settings.file_format = "PNG"
+    ts.render.image_settings.color_mode = "RGBA"
+    ts.render.image_settings.color_depth = "8"
 
 
 # =============================================================================
@@ -2816,13 +2866,15 @@ def setup_render(sc):
         log("denoise cfg:", e)
     c.use_animated_seed = True
     c.max_bounces = 6; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.transmission_bounces = 2
-    c.volume_bounces = 0; c.transparent_max_bounces = 16
+    c.volume_bounces = 0; c.transparent_max_bounces = 8
+    c.max_bounces = 4; c.glossy_bounces = 1
+    c.volume_biased = True; c.volume_step_rate = 2.0
     c.caustics_reflective = False; c.caustics_refractive = False; c.blur_glossy = 1.0
     c.sample_clamp_indirect = 6.0
-    c.volume_max_steps = 256
+    c.volume_max_steps = 160
     r.use_persistent_data = True
-    r.resolution_x, r.resolution_y = RES_X, RES_Y
-    r.resolution_percentage = Q["pct"]
+    r.resolution_x, r.resolution_y = Q["res"]
+    r.resolution_percentage = 100
     r.fps = FPS
     sc.frame_start, sc.frame_end = F_START, F_END
     r.use_motion_blur = Q["mblur"]
@@ -2890,6 +2942,15 @@ def run_qa():
             issues.append(f"camera quá gần {who}: {mind:.2f} m")
         rep["camera"][shot] = {"min_terrain_clearance": round(float(clear_t.min()), 2),
                                "min_boat_clearance": round(float(mind), 2), "issues": issues[:12], "n_issues": len(issues)}
+    # mốc âm thanh: lúc camera cảnh 3 nhô lên khỏi mặt nước
+    fr, pos, _ = CAM_TRACKS["SH3"]
+    above = pos[:, 2] - water_level(fr) > 0
+    f_surf = int(fr[np.argmax(above)]) if above.any() else int(fr[-1])
+    rep["cues"] = {"surface_frame": f_surf, "surface_time": round((f_surf - 1) / FPS, 3),
+                   "shots": {n: [round((a - 1) / FPS, 3), round(b / FPS, 3)] for n, a, b in SHOTS}}
+    os.makedirs(os.path.join(ROOT, "render"), exist_ok=True)
+    with open(os.path.join(ROOT, "render", "cues.json"), "w", encoding="utf-8") as fh:
+        json.dump(rep["cues"], fh, ensure_ascii=False, indent=1)
     # va chạm giữa các thuyền
     over = []
     for j in range(0, len(FRAMES), 6):
@@ -2931,6 +2992,48 @@ def run_qa():
 # =============================================================================
 # 15. MAIN
 # =============================================================================
+# Cấu hình render riêng theo shot (mặc định lấy từ setup_render)
+SHOT_RENDER = {
+    "SH3": dict(volume_biased=False),      # nước đục đồng nhất: lấy mẫu giải tích nhanh hơn ray-marching
+}
+
+
+def apply_shot_settings(sc, name):
+    c = sc.cycles
+    base = OBJ.setdefault("render_base", {k: getattr(c, k) for k in ("volume_biased", "samples", "adaptive_threshold")})
+    for k, v in base.items():
+        setattr(c, k, v)
+    for k, v in SHOT_RENDER.get(name, {}).items():
+        setattr(c, k, v)
+
+
+def render_text_pass(ts, out_dir):
+    """Lớp chữ: render các frame có chữ; frame không có chữ dùng ảnh trong suốt (hard link)."""
+    import shutil
+    os.makedirs(out_dir, exist_ok=True)
+    a, b = (ARGS.frames or f"{F_START}-{F_END}").split("-")
+    active = set()
+    for ob, (a0, a1), (b0, b1) in TEXT_INFO:
+        active.update(range(int(1 + a0 * FPS) - 1, int(1 + b1 * FPS) + 2))
+    blank = os.path.join(out_dir, "_blank.png")
+    t0 = time.time()
+    for f in range(int(a), int(b) + 1):
+        dst = os.path.join(out_dir, f"text_{f:04d}.png")
+        if os.path.exists(dst):
+            continue
+        if f in active or not os.path.exists(blank):
+            ts.frame_set(f)
+            ts.render.filepath = dst if f in active else blank
+            bpy.ops.render.render(write_still=True, scene=ts.name)
+            if f in active:
+                continue
+        try:
+            os.link(blank, dst)
+        except OSError:
+            shutil.copy(blank, dst)
+    log(f"Lớp chữ: {len(active)} frame có chữ, {time.time() - t0:.0f}s")
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -2948,6 +3051,7 @@ def main():
     fr = build_lighting(sc); build_atmosphere(fr); build_smoke(); build_particles(sc)
     log("Camera…"); build_cameras()
     ts = build_text_scene(sc); build_compositor(sc, ts)
+    OBJ["text_scene"] = ts
     setup_render(sc); key_time_nodes()
     vl = sc.view_layers[0]
     for nm in ("TEXT", "_VEG_ASSETS", "_PARTICLE_ASSETS"):
@@ -2971,18 +3075,29 @@ def main():
         for f in [int(x) for x in ARGS.stills.split(",") if x.strip()]:
             sc.frame_set(f)
             sc.camera = CAMS[shot_of(f)[0]]
+            apply_shot_settings(sc, shot_of(f)[0])
             sc.render.filepath = os.path.join(ARGS.out, f"still_{f:04d}.png")
             t = time.time()
             bpy.ops.render.render(write_still=True)
             log(f"still {f} ({shot_of(f)[0]}) {time.time() - t:.1f}s")
+    if ARGS.text_pass:
+        render_text_pass(OBJ["text_scene"], ARGS.text_out)
     if ARGS.render:
         a, b = (ARGS.frames or f"{F_START}-{F_END}").split("-")
-        sc.frame_start, sc.frame_end = int(a), int(b)
+        a, b = int(a), int(b)
         os.makedirs(ARGS.out, exist_ok=True)
         sc.render.filepath = os.path.join(ARGS.out, "frame_")
         sc.render.use_overwrite = False
         sc.render.use_placeholder = True
-        bpy.ops.render.render(animation=True)
+        for name, s0, s1 in SHOTS:          # render theo từng shot để áp cấu hình riêng
+            lo, hi = max(a, s0), min(b, s1)
+            if lo > hi:
+                continue
+            apply_shot_settings(sc, name)
+            sc.frame_start, sc.frame_end = lo, hi
+            t = time.time()
+            bpy.ops.render.render(animation=True)
+            log(f"render {name} f{lo}-{hi}: {time.time() - t:.0f}s")
     log("Xong.")
 
 
