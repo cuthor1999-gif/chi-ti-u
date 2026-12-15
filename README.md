@@ -24,7 +24,7 @@ rừng sú vẹt, chiến thuyền 3D, sương & khói volumetric, camera chuy�
 | `audio.py` | Nhạc nền sử thi + âm thanh môi trường (tổng hợp procedural), ducking theo giọng |
 | `make_video.py` | Ghép frame + lớp chữ + âm thanh → MP4, kiểm tra thông số đầu ra |
 | `audio/` | `mix.wav`, `music.wav`, `sfx.wav`, cache từng câu thoại, `voice_timing.json` |
-| `assets/` | Font Noto Serif (SIL OFL), heightmap EXR dùng cho shader nước |
+| `assets/` | Font Noto Serif (SIL OFL); heightmap EXR cho shader nước được script tự sinh (đã đóng gói trong .blend) |
 
 ## Cấu trúc scene (collections)
 
