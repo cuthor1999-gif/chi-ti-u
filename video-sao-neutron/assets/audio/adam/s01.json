@@ -1,0 +1,19 @@
+{
+  "hash": "2cda7056dcb1",
+  "index": 1,
+  "scene": "hook",
+  "text": "Khi một ngôi sao khổng lồ phát nổ, lõi của nó sụp đổ.",
+  "say": "Khi một ngôi sao khổng lồ phát nổ, lõi của nó sụp đổ.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 53,
+  "audioDuration": 3.15,
+  "generationTime": 0.227,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Khi một ngôi sao khổng lồ phát nổ, lõi của nó sụp đổ",
+    "similarity": 1
+  }
+}

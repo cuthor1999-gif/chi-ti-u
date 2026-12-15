@@ -1,0 +1,19 @@
+{
+  "hash": "53cb685f7963",
+  "index": 7,
+  "scene": "pulsar",
+  "text": "Từ trường có thể mạnh gấp hàng nghìn tỷ lần Trái Đất.",
+  "say": "Từ trường có thể mạnh gấp hàng nghìn tỷ lần Trái Đất.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 53,
+  "audioDuration": 2.89,
+  "generationTime": 0.242,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Từ trường có thể mạnh gấp hàng nghìn tỷ lần Trái Đất",
+    "similarity": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "hash": "f01ab479543b",
+  "index": 9,
+  "scene": "gold",
+  "text": "Biết đâu, vàng trên tay bạn đến từ một vụ va chạm như thế!",
+  "say": "Biết đâu, vàng trên tay bạn đến từ một vụ va chạm như thế!",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 58,
+  "audioDuration": 3.45,
+  "generationTime": 0.385,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Biết đâu vàng trên tay bạn đến từ một vụ va chạm như thế",
+    "similarity": 1
+  }
+}

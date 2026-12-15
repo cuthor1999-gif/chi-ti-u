@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sao neutron – xác sao siêu đặc của vũ trụ — Hoạt hình khoa học 2D</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="c" width="1080" height="1920" aria-label="Hoạt hình khoa học: sao neutron"></canvas>
+  </main>
+  <nav id="ui">
+    <button id="play" disabled>Đang tải…</button>
+    <input id="seek" type="range" min="0" max="30" step="0.0333" value="0" aria-label="Tua">
+    <span id="time">0,00 / 30,00 s</span>
+    <span id="status"></span>
+  </nav>
+  <!-- timeline sinh từ âm thanh thật của giọng Adam (scripts/timeline.mjs) -->
+  <script src="js/timeline-data.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

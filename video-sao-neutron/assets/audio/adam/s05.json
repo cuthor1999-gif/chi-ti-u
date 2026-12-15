@@ -1,0 +1,19 @@
+{
+  "hash": "2a94cc12fde6",
+  "index": 5,
+  "scene": "density",
+  "text": "Chỉ một khối bằng viên đường cũng nặng tới một tỷ tấn!",
+  "say": "Chỉ một khối bằng viên đường cũng nặng tới một tỷ tấn!",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 54,
+  "audioDuration": 3.15,
+  "generationTime": 0.229,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Chỉ một khối bằng viên đường cũng nặng tới một tỷ tấn",
+    "similarity": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "hash": "1adb748a9f35",
+  "index": 6,
+  "scene": "pulsar",
+  "text": "Nó có thể quay hàng trăm vòng mỗi giây, như một ngọn hải đăng vũ trụ.",
+  "say": "Nó có thể quay hàng trăm vòng mỗi giây, như một ngọn hải đăng vũ trụ.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 69,
+  "audioDuration": 4.05,
+  "generationTime": 0.243,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Nó có thể quay hàng trăm vòng mỗi giây như một ngọn hải đăng vũ trụ",
+    "similarity": 1
+  }
+}

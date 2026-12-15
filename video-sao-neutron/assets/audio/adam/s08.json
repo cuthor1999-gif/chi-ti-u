@@ -1,0 +1,19 @@
+{
+  "hash": "eb049b8b7661",
+  "index": 8,
+  "scene": "gold",
+  "text": "Khi hai sao neutron va chạm, chúng tạo ra vàng và bạch kim.",
+  "say": "Khi hai sao nơ-tron va chạm, chúng tạo ra vàng và bạch kim.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 59,
+  "audioDuration": 3.35,
+  "generationTime": 0.269,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Khi hai sao neutron va chạm, chúng tạo ra vàng và bạch kim",
+    "similarity": 1
+  }
+}

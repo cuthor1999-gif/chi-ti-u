@@ -1,0 +1,19 @@
+{
+  "hash": "f0f99fafc3ee",
+  "index": 3,
+  "scene": "size",
+  "text": "Nó nặng hơn Mặt Trời, nhưng chỉ rộng khoảng 20 km.",
+  "say": "Nó nặng hơn Mặt Trời, nhưng chỉ rộng khoảng hai mươi ki-lô-mét.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 63,
+  "audioDuration": 3.61,
+  "generationTime": 0.369,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Nó nặng hơn Mặt Trời nhưng chỉ rộng khoảng 20 km",
+    "similarity": 1
+  }
+}

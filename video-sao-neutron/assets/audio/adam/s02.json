@@ -1,0 +1,19 @@
+{
+  "hash": "adf57f08e698",
+  "index": 2,
+  "scene": "hook",
+  "text": "Thứ còn lại là một sao neutron.",
+  "say": "Thứ còn lại là một sao nơ-tron.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 31,
+  "audioDuration": 1.86,
+  "generationTime": 0.363,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Thứ còn lại là một sao neutron",
+    "similarity": 1
+  }
+}

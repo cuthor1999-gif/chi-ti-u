@@ -1,0 +1,19 @@
+{
+  "hash": "abc44102e542",
+  "index": 4,
+  "scene": "density",
+  "text": "Lực hấp dẫn ép nguyên tử chặt đến mức chúng biến thành neutron.",
+  "say": "Lực hấp dẫn ép nguyên tử chặt đến mức chúng biến thành nơ-tron.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 63,
+  "audioDuration": 3.78,
+  "generationTime": 0.331,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Lực hấp dẫn ép nguyên tử chặt đến mức chúng biến thành neutron",
+    "similarity": 1
+  }
+}
