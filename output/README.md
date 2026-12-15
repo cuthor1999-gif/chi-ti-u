@@ -5,7 +5,8 @@
 | File video | `TRAN_CHI_LANG_1427.mp4` |
 | Thời lượng | 60 giây = 1800 khung hình @ 30 fps |
 | Khung hình | 1920×1080 (16:9) |
-| Mã hoá | MP4 · H.264 (video) + AAC 256 kb/s, 48 kHz stereo (âm thanh) |
+| Mã hoá | MP4 · H.264 High, ~9,8 Mb/s (video) + AAC 256 kb/s, 48 kHz stereo (âm thanh) · ~75 MB |
+| Kiểm tra (ffprobe) | video 60,000 s / 1800 khung · âm thanh 60,000 s · container 60,000 s · độ to −14,1 LUFS |
 | Dựng & render | Blender 5.3 (Python `bpy`) — EEVEE cho cảnh 3D, Video Sequencer cho chữ/âm thanh |
 | Lời dẫn | Giọng **VI Adam** (SaydiVoice, `vi-adam`), tiếng Việt |
 
@@ -67,7 +68,7 @@ SAYDI_API_KEY=... python voiceover.py
 python audio.py
 python build_scene.py
 python render.py 1 1800 & python render.py 1 1800 & wait     # ~1,5–2 giờ trên 4 nhân CPU
-python build_edit.py && python render_final.py
+python build_edit.py && python render_final.py                  # ~4 phút; tự cắt đúng 60,000 s bằng ffmpeg
 ```
 
 ## Nguồn dữ liệu & giấy phép
