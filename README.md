@@ -106,7 +106,9 @@ python3 make_video.py            # → battle_938.mp4
 Thử nhanh: `python3 battle_938.py --lite --quality draft --no-save --stills 75,240,430,570,680,850 --out /tmp/st`
 
 `battle_938.py` tự chạy **QA** và ghi `render/qa_report.json`: khoảng cách camera tới địa hình/mặt
-nước/cọc/thuyền ở mọi frame (không xuyên vật thể), thuyền chồng lấn (0), chữ trong vùng an toàn 9:16.
+nước/cọc/thuyền ở mọi frame (không xuyên vật thể), thuyền chồng lấn (0), chữ trong vùng an toàn 9:16,
+và **bố cục**: ở shot bám theo (`S4b_LowTracking`, `S4d_LowHero`) thuyền chính phải luôn nằm trong khung
+dọc. Lớp chữ tự kiểm tra alpha của frame có chữ đầu tiên và dừng nếu ảnh trống.
 
 ## Thiết lập render & giới hạn phần cứng
 
