@@ -1,0 +1,18 @@
+{
+  "hash": "6e9e20a393a5",
+  "index": 9,
+  "scene": "ending",
+  "text": "Còn những gì xảy ra bên trong?",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 30,
+  "audioDuration": 1.77,
+  "generationTime": 0.231,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Còn những gì xảy ra bên trong",
+    "similarity": 1
+  }
+}

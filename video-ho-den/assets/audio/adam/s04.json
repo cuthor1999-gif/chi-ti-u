@@ -1,0 +1,18 @@
+{
+  "hash": "857549bd8aa1",
+  "index": 4,
+  "scene": "stretch",
+  "text": "Sự chênh lệch lực hấp dẫn có thể kéo giãn cơ thể bạn thành hình dạng dài như sợi mì.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 84,
+  "audioDuration": 4.88,
+  "generationTime": 0.405,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Sự chênh lệch lực hấp dẫn có thể kéo giãn cơ thể bạn thành hình dạng dài như sợi mì",
+    "similarity": 1
+  }
+}

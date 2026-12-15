@@ -1,0 +1,85 @@
+{
+  "title": "ĐIỀU GÌ XẢY RA KHI BẠN RƠI VÀO HỐ ĐEN?",
+  "video": { "width": 1080, "height": 1920, "fps": 30, "duration": 30 },
+  "voice": {
+    "provider": "SaydiVoice",
+    "baseUrl": "https://voice.saydi.ai/api",
+    "endpoint": "/v1/audio/speech",
+    "voiceId": "vi-adam",
+    "model": "tts-1-hd",
+    "format": "wav",
+    "speed": 1.0,
+    "_note": "API key đọc từ biến môi trường SAYDI_API_KEY — không bao giờ ghi vào mã nguồn."
+  },
+  "timing": {
+    "leadIn": 0.25,
+    "gapInScene": 0.26,
+    "gapBetweenScenes": 0.48,
+    "tailTarget": 1.30,
+    "tailMin": 1.10,
+    "sceneLead": 0.30,
+    "_note": "Khoảng nghỉ được co giãn đều (0,6×–1,4×) để lời đọc kết thúc trước mốc 30 giây đúng tailTarget giây; tốc độ đọc giữ nguyên."
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "name": "Câu hook",
+      "target": [0, 4],
+      "headline": "BẠN CÓ THỂ SỐNG SÓT?",
+      "sentences": [
+        { "text": "Điều gì sẽ xảy ra nếu bạn rơi vào một hố đen?",
+          "chunks": ["Điều gì sẽ xảy ra", "nếu bạn rơi vào một *hố đen*?"] },
+        { "text": "Liệu bạn có thể sống sót?",
+          "chunks": ["Liệu bạn có thể *sống sót*?"] }
+      ]
+    },
+    {
+      "id": "gravity",
+      "name": "Lực hấp dẫn",
+      "target": [4, 9],
+      "headline": "KHÔNG GIAN BỊ BẺ CONG!",
+      "sentences": [
+        { "text": "Khi tiến gần, lực hấp dẫn khổng lồ khiến không gian và ánh sáng xung quanh bị biến dạng.",
+          "chunks": ["Khi tiến gần,", "*lực hấp dẫn* khổng lồ", "khiến *không gian* và *ánh sáng*", "xung quanh bị *biến dạng*."] }
+      ]
+    },
+    {
+      "id": "stretch",
+      "name": "Hiện tượng kéo giãn",
+      "target": [9, 16],
+      "headline": "KÉO GIÃN KIỂU MÌ ỐNG",
+      "sentences": [
+        { "text": "Sự chênh lệch lực hấp dẫn có thể kéo giãn cơ thể bạn thành hình dạng dài như sợi mì.",
+          "chunks": ["Sự *chênh lệch* lực hấp dẫn", "có thể *kéo giãn* cơ thể bạn", "thành hình dạng dài như *sợi mì*."] },
+        { "text": "Hiện tượng này được gọi là sự kéo giãn kiểu mì ống.",
+          "chunks": ["Hiện tượng này được gọi là", "sự *kéo giãn kiểu mì ống*."] }
+      ]
+    },
+    {
+      "id": "horizon",
+      "name": "Chân trời sự kiện",
+      "target": [16, 23],
+      "headline": "CHÂN TRỜI SỰ KIỆN",
+      "sentences": [
+        { "text": "Đây là chân trời sự kiện.",
+          "chunks": ["Đây là *chân trời sự kiện*."] },
+        { "text": "Một khi vượt qua ranh giới này, ngay cả ánh sáng cũng không thể thoát ra ngoài.",
+          "chunks": ["Một khi vượt qua *ranh giới* này,", "ngay cả *ánh sáng*", "cũng *không thể thoát* ra ngoài."] }
+      ]
+    },
+    {
+      "id": "ending",
+      "name": "Kết thúc",
+      "target": [23, 30],
+      "headline": "VŨ TRỤ VẪN CÒN ĐẦY BÍ ẨN!",
+      "sentences": [
+        { "text": "Với người đứng từ xa, hình ảnh bạn sẽ mờ dần.",
+          "chunks": ["Với người đứng từ xa,", "hình ảnh bạn sẽ *mờ dần*."] },
+        { "text": "Còn những gì xảy ra bên trong?",
+          "chunks": ["Còn những gì xảy ra *bên trong*?"] },
+        { "text": "Đó vẫn là một bí ẩn lớn của vũ trụ!",
+          "chunks": ["Đó vẫn là một *bí ẩn lớn*", "của *vũ trụ*!"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "hash": "6feaa0ca7e57",
+  "index": 7,
+  "scene": "horizon",
+  "text": "Một khi vượt qua ranh giới này, ngay cả ánh sáng cũng không thể thoát ra ngoài.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 79,
+  "audioDuration": 4.39,
+  "generationTime": 0.402,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Một khi vượt qua ranh giới này, ngay cả ánh sáng cũng không thể thoát ra ngoài",
+    "similarity": 1
+  }
+}

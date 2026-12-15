@@ -1,0 +1,18 @@
+{
+  "hash": "74115d76a977",
+  "index": 1,
+  "scene": "hook",
+  "text": "Điều gì sẽ xảy ra nếu bạn rơi vào một hố đen?",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 45,
+  "audioDuration": 2.56,
+  "generationTime": 0.327,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Điều gì sẽ xảy ra nếu bạn rơi vào một hố đen?",
+    "similarity": 1
+  }
+}

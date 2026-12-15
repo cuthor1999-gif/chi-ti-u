@@ -1,0 +1,18 @@
+{
+  "hash": "0ae42231d382",
+  "index": 8,
+  "scene": "ending",
+  "text": "Với người đứng từ xa, hình ảnh bạn sẽ mờ dần.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 45,
+  "audioDuration": 2.61,
+  "generationTime": 0.374,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Với người đứng từ xa, hình ảnh bạn sẽ mờ dần",
+    "similarity": 1
+  }
+}

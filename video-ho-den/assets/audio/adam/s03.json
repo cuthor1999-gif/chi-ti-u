@@ -1,0 +1,18 @@
+{
+  "hash": "4a9406d23dea",
+  "index": 3,
+  "scene": "gravity",
+  "text": "Khi tiến gần, lực hấp dẫn khổng lồ khiến không gian và ánh sáng xung quanh bị biến dạng.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 88,
+  "audioDuration": 4.98,
+  "generationTime": 0.247,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Khi tiến gần, lực hấp dẫn khổng lồ khiến không gian và ánh sáng xung quanh bị biến dạng",
+    "similarity": 1
+  }
+}

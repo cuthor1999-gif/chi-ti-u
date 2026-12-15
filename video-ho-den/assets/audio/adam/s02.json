@@ -1,0 +1,18 @@
+{
+  "hash": "1aa20bf02966",
+  "index": 2,
+  "scene": "hook",
+  "text": "Liệu bạn có thể sống sót?",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 25,
+  "audioDuration": 1.47,
+  "generationTime": 0.38,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Liệu bạn có thể sống sót?",
+    "similarity": 1
+  }
+}

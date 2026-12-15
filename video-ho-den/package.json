@@ -1,0 +1,22 @@
+{
+  "name": "video-ho-den",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video hoạt hình khoa học 2D 30 giây (9:16): Điều gì xảy ra khi bạn rơi vào hố đen? — giọng thuyết minh Adam (SaydiVoice vi-adam).",
+  "type": "module",
+  "scripts": {
+    "tts": "NODE_USE_ENV_PROXY=1 node scripts/tts.mjs --verify",
+    "timeline": "node scripts/timeline.mjs",
+    "preview": "node scripts/server.mjs",
+    "snapshot": "node scripts/snapshot.mjs",
+    "render": "node scripts/render.mjs",
+    "qa": "NODE_USE_ENV_PROXY=1 node scripts/qa.mjs",
+    "build": "npm run tts && npm run timeline && npm run render && npm run qa"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

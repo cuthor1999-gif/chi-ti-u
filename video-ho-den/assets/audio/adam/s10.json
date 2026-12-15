@@ -1,0 +1,18 @@
+{
+  "hash": "ed959956b976",
+  "index": 10,
+  "scene": "ending",
+  "text": "Đó vẫn là một bí ẩn lớn của vũ trụ!",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 35,
+  "audioDuration": 2.1,
+  "generationTime": 0.394,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Đó vẫn là một bí ẩn lớn của vũ trụ",
+    "similarity": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "hash": "23d30b8fa36f",
+  "index": 5,
+  "scene": "stretch",
+  "text": "Hiện tượng này được gọi là sự kéo giãn kiểu mì ống.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 51,
+  "audioDuration": 3.07,
+  "generationTime": 0.327,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Hiện tượng này được gọi là sự kéo giãn kiểu mì ống",
+    "similarity": 1
+  }
+}

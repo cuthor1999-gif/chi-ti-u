@@ -1,0 +1,4 @@
+.render/
+output/check/
+node_modules/
+.env

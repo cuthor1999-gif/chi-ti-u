@@ -1,0 +1,18 @@
+{
+  "hash": "2333f5448de4",
+  "index": 6,
+  "scene": "horizon",
+  "text": "Đây là chân trời sự kiện.",
+  "speed": 1,
+  "model": "tts-1-hd",
+  "voice": "vi-adam",
+  "voiceSource": "saydivoice",
+  "chars": 25,
+  "audioDuration": 1.76,
+  "generationTime": 0.462,
+  "contentType": "audio/wav",
+  "verify": {
+    "transcript": "Đây là chân trời sự kiện",
+    "similarity": 1
+  }
+}
