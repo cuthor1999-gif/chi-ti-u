@@ -3047,20 +3047,33 @@ def render_text_pass(ts, out_dir):
         active.update(range(int(1 + a0 * FPS) - 1, int(1 + b1 * FPS) + 2))
     blank = os.path.join(out_dir, "_blank.png")
     t0 = time.time()
-    for f in range(int(a), int(b) + 1):
-        dst = os.path.join(out_dir, f"text_{f:04d}.png")
-        if os.path.exists(dst):
-            continue
-        if f in active or not os.path.exists(blank):
-            ts.frame_set(f)
-            ts.render.filepath = dst if f in active else blank
-            bpy.ops.render.render(write_still=True, scene=ts.name)
-            if f in active:
+    checked = False
+    # render phải chạy trong ngữ cảnh của scene chữ: chỉ truyền scene=... cho operator
+    # thì Blender vẫn đánh giá depsgraph của scene chính và cho ra ảnh trống
+    with bpy.context.temp_override(scene=ts):
+        for f in range(int(a), int(b) + 1):
+            dst = os.path.join(out_dir, f"text_{f:04d}.png")
+            if os.path.exists(dst):
                 continue
-        try:
-            os.link(blank, dst)
-        except OSError:
-            shutil.copy(blank, dst)
+            if f in active or not os.path.exists(blank):
+                ts.frame_set(f)
+                ts.render.filepath = dst if f in active else blank
+                bpy.ops.render.render(write_still=True, scene=ts.name)
+                if f in active:
+                    if not checked and any(ob.get("fade", 0) > 0.99 for ob, _, _ in TEXT_INFO):
+                        im = bpy.data.images.load(dst, check_existing=False)
+                        px = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+                        im.pixels.foreach_get(px)
+                        bpy.data.images.remove(im)
+                        if px[3::4].max() < 0.5:
+                            raise RuntimeError(f"Lớp chữ frame {f} trống (alpha = 0) — kiểm tra scene TEXT_OVERLAY")
+                        checked = True
+                        log(f"  kiểm tra lớp chữ frame {f}: alpha max {px[3::4].max():.2f}")
+                    continue
+            try:
+                os.link(blank, dst)
+            except OSError:
+                shutil.copy(blank, dst)
     log(f"Lớp chữ: {len(active)} frame có chữ, {time.time() - t0:.0f}s")
 
 
