@@ -1,0 +1,4 @@
+render/
+__pycache__/
+*.blend1
+audio/voice/_tmp*

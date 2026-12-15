@@ -1,0 +1,55 @@
+{
+  "voice": "vi-adam",
+  "lines": [
+    {
+      "line": "01",
+      "text": "Năm 938, trên dòng Bạch Đằng lịch sử, Ngô Quyền chuẩn bị một trận địa quyết định vận mệnh dân tộc.",
+      "start": 0.259,
+      "end": 5.524,
+      "slot": [
+        0.25,
+        5.55
+      ]
+    },
+    {
+      "line": "02",
+      "text": "Quân Nam Hán do Lưu Hoằng Tháo chỉ huy tiến vào cửa sông. Nhưng họ không biết rằng một thế trận đã được chuẩn bị.",
+      "start": 5.756,
+      "end": 11.433,
+      "slot": [
+        5.75,
+        11.45
+      ]
+    },
+    {
+      "line": "03",
+      "text": "Khi nước triều dâng, đoàn thuyền địch tiến sâu vào sông. Đến lúc thủy triều rút, thế trận Bạch Đằng bắt đầu phát huy tác dụng.",
+      "start": 11.685,
+      "end": 18.146,
+      "slot": [
+        11.65,
+        18.25
+      ]
+    },
+    {
+      "line": "04",
+      "text": "Đoàn thuyền Nam Hán rơi vào thế bất lợi. Quân Ngô Quyền tổng phản công, đánh tan đội quân xâm lược.",
+      "start": 18.473,
+      "end": 23.881,
+      "slot": [
+        18.45,
+        23.95
+      ]
+    },
+    {
+      "line": "05",
+      "text": "Chiến thắng Bạch Đằng năm 938 đã mở ra một kỷ nguyên độc lập lâu dài cho dân tộc Việt Nam.",
+      "start": 24.21,
+      "end": 29.769,
+      "slot": [
+        24.2,
+        29.8
+      ]
+    }
+  ]
+}
