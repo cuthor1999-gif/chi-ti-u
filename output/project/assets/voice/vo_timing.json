@@ -1,0 +1,320 @@
+{
+ "clips": [
+  {
+   "id": "01a",
+   "file": "clips/01a.wav",
+   "start": 0.25,
+   "trim0": 0.16,
+   "dur": 2.15
+  },
+  {
+   "id": "01b",
+   "file": "clips/01b.wav",
+   "start": 2.95,
+   "trim0": 0.16,
+   "dur": 1.54
+  },
+  {
+   "id": "02a",
+   "file": "clips/02a.wav",
+   "start": 4.75,
+   "trim0": 0.17,
+   "dur": 5.68
+  },
+  {
+   "id": "02b",
+   "file": "clips/02b.wav",
+   "start": 10.58,
+   "trim0": 0.16,
+   "dur": 4.36
+  },
+  {
+   "id": "03a",
+   "file": "clips/03a.wav",
+   "start": 15.05,
+   "trim0": 0.16,
+   "dur": 2.58
+  },
+  {
+   "id": "03b",
+   "file": "clips/03b.wav",
+   "start": 17.78,
+   "trim0": 0.16,
+   "dur": 6.07
+  },
+  {
+   "id": "03c",
+   "file": "clips/03c.wav",
+   "start": 24.0,
+   "trim0": 0.18,
+   "dur": 3.1
+  },
+  {
+   "id": "04a",
+   "file": "clips/04a.wav",
+   "start": 27.25,
+   "trim0": 0.16,
+   "dur": 1.67
+  },
+  {
+   "id": "04b",
+   "file": "clips/04b.wav",
+   "start": 29.07,
+   "trim0": 0.16,
+   "dur": 3.56
+  },
+  {
+   "id": "04c",
+   "file": "clips/04c.wav",
+   "start": 32.78,
+   "trim0": 0.16,
+   "dur": 3.26
+  },
+  {
+   "id": "04d",
+   "file": "clips/04d.wav",
+   "start": 36.19,
+   "trim0": 0.16,
+   "dur": 3.58
+  },
+  {
+   "id": "05a",
+   "file": "clips/05a.wav",
+   "start": 40.3,
+   "trim0": 0.17,
+   "dur": 3.44
+  },
+  {
+   "id": "05b",
+   "file": "clips/05b.wav",
+   "start": 44.05,
+   "trim0": 0.16,
+   "dur": 1.58
+  },
+  {
+   "id": "05c",
+   "file": "clips/05c.wav",
+   "start": 45.78,
+   "trim0": 0.16,
+   "dur": 4.18
+  },
+  {
+   "id": "06a",
+   "file": "clips/06a.wav",
+   "start": 50.3,
+   "trim0": 0.16,
+   "dur": 3.38
+  },
+  {
+   "id": "06b",
+   "file": "clips/06b.wav",
+   "start": 53.83,
+   "trim0": 0.16,
+   "dur": 2.66
+  },
+  {
+   "id": "06c",
+   "file": "clips/06c.wav",
+   "start": 56.64,
+   "trim0": 0.17,
+   "dur": 2.39
+  }
+ ],
+ "subs": [
+  {
+   "t0": 0.25,
+   "t1": 2.9,
+   "text": "Ngày xưa, quân Lam Sơn bá đạo như thế nào?"
+  },
+  {
+   "t0": 2.95,
+   "t1": 4.75,
+   "text": "Cứ hỏi mười vạn quân Minh thì biết!"
+  },
+  {
+   "t0": 4.75,
+   "t1": 9.2,
+   "text": "Năm 1427, mười vạn viện binh nhà Minh do Liễu Thăng cầm đầu,"
+  },
+  {
+   "t0": 9.2,
+   "t1": 10.58,
+   "text": "ồ ạt tràn qua ải Nam Quan."
+  },
+  {
+   "t0": 10.58,
+   "t1": 12.14,
+   "text": "Chúng quyết giải vây cho Vương Thông,"
+  },
+  {
+   "t0": 12.14,
+   "t1": 15.05,
+   "text": "đang bị nghĩa quân Lam Sơn vây chặt trong thành Đông Quan."
+  },
+  {
+   "t0": 15.05,
+   "t1": 16.21,
+   "text": "Nhưng muốn tới Đông Quan,"
+  },
+  {
+   "t0": 16.21,
+   "t1": 17.78,
+   "text": "chúng phải vượt ải Chi Lăng."
+  },
+  {
+   "t0": 17.78,
+   "t1": 19.79,
+   "text": "Một thung lũng hẹp dài chừng bốn cây số,"
+  },
+  {
+   "t0": 19.79,
+   "t1": 22.595,
+   "text": "phía tây là núi đá hiểm trở, phía đông là núi đất rừng rậm,"
+  },
+  {
+   "t0": 22.595,
+   "t1": 24.0,
+   "text": "giữa lòng là sông Thương."
+  },
+  {
+   "t0": 24.0,
+   "t1": 26.12,
+   "text": "Đoàn quân đông đảo bị kéo thành một vệt dài,"
+  },
+  {
+   "t0": 26.12,
+   "t1": 27.25,
+   "text": "không thể xoay trở."
+  },
+  {
+   "t0": 27.25,
+   "t1": 29.07,
+   "text": "Lê Lợi đã giăng sẵn thiên la địa võng."
+  },
+  {
+   "t0": 29.07,
+   "t1": 30.536,
+   "text": "Các tướng Lê Sát, Lưu Nhân Chú"
+  },
+  {
+   "t0": 30.536,
+   "t1": 32.78,
+   "text": "đem quân tinh nhuệ phục kín hai bên sườn núi."
+  },
+  {
+   "t0": 32.78,
+   "t1": 34.845,
+   "text": "Tướng Trần Lựu giả thua, vừa đánh vừa lui,"
+  },
+  {
+   "t0": 34.845,
+   "t1": 36.19,
+   "text": "nhử giặc vào sâu trong ải."
+  },
+  {
+   "t0": 36.19,
+   "t1": 38.84,
+   "text": "Liễu Thăng kiêu ngạo, dẫn hơn trăm kỵ binh lao lên trước,"
+  },
+  {
+   "t0": 38.84,
+   "t1": 40.27,
+   "text": "sa thẳng vào bẫy!"
+  },
+  {
+   "t0": 40.3,
+   "t1": 41.29,
+   "text": "Hiệu lệnh vang lên!"
+  },
+  {
+   "t0": 41.29,
+   "t1": 44.05,
+   "text": "Phục binh hai bên ào ạt đổ xuống, tên bắn như mưa."
+  },
+  {
+   "t0": 44.05,
+   "t1": 45.78,
+   "text": "Liễu Thăng bị chém tại núi Mã Yên!"
+  },
+  {
+   "t0": 45.78,
+   "t1": 47.82,
+   "text": "Mất chủ tướng, quân tiên phong hoảng loạn,"
+  },
+  {
+   "t0": 47.82,
+   "t1": 50.3,
+   "text": "giẫm đạp lên nhau, tan tác giữa lối hẹp."
+  },
+  {
+   "t0": 50.3,
+   "t1": 51.965,
+   "text": "Thừa thắng, nghĩa quân truy kích,"
+  },
+  {
+   "t0": 51.965,
+   "t1": 53.83,
+   "text": "diệt gọn tàn quân ở Xương Giang."
+  },
+  {
+   "t0": 53.83,
+   "t1": 56.64,
+   "text": "Vương Thông ở Đông Quan buộc phải xin hòa, rút quân về nước."
+  },
+  {
+   "t0": 56.64,
+   "t1": 59.53,
+   "text": "Hai mươi năm đô hộ của giặc Minh, chấm dứt từ đây!"
+  }
+ ],
+ "sections": [
+  {
+   "id": "01_hook",
+   "t0": 0.25,
+   "t1": 5.3,
+   "end": 4.49,
+   "slack": 0.81,
+   "speed": 1.1
+  },
+  {
+   "id": "02_boicanh",
+   "t0": 4.75,
+   "t1": 15.2,
+   "end": 14.94,
+   "slack": 0.26,
+   "speed": 1.1
+  },
+  {
+   "id": "03_diahinh",
+   "t0": 15.05,
+   "t1": 27.3,
+   "end": 27.1,
+   "slack": 0.2,
+   "speed": 1.15
+  },
+  {
+   "id": "04_thetran",
+   "t0": 27.25,
+   "t1": 40.2,
+   "end": 39.77,
+   "slack": 0.43,
+   "speed": 1.17
+  },
+  {
+   "id": "05_trandanh",
+   "t0": 40.3,
+   "t1": 50.2,
+   "end": 49.96,
+   "slack": 0.24,
+   "speed": 1.1
+  },
+  {
+   "id": "06_ketthuc",
+   "t0": 50.3,
+   "t1": 59.25,
+   "end": 59.03,
+   "slack": 0.22,
+   "speed": 1.1
+  }
+ ]
+}

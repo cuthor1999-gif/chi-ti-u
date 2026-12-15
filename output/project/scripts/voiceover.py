@@ -6,14 +6,10 @@ BASE = "https://voice.saydi.ai/api"
 VOICE = "vi-adam"
 OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "voice"
 
-LINES = {
-    "01_hook":    "Ngày xưa, quân Lam Sơn bá đạo như thế nào?",
-    "02_boicanh": "Năm một nghìn bốn trăm hai mươi bảy, quân Minh tiến vào Đại Việt, nhằm giải cứu lực lượng đang bị vây hãm tại Đông Quan.",
-    "03_diahinh": "Nhưng trước mắt chúng là ải Chi Lăng, vùng núi hiểm trở, với những thung lũng và lối đi hẹp.",
-    "04_thetran": "Nghĩa quân Lam Sơn tận dụng địa hình, tổ chức thế trận mai phục, và chờ đợi thời cơ phản công.",
-    "05_trandanh":"Quân Minh lọt vào thế trận, đội quân tiên phong bị đánh tan. Tướng Liễu Thăng tử trận, khiến quân Minh rơi vào thế bất lợi.",
-    "06_ketthuc": "Chiến thắng Chi Lăng mở đường cho thắng lợi tại Xương Giang, góp phần quyết định kết thúc cuộc chiến tranh giải phóng dân tộc.",
-}
+from narration import SECTIONS, clips
+
+CLIPS = OUT / "clips"
+SPEEDS = OUT / "speeds.json"      # tốc độ đọc theo đoạn, do vo_fit.py đề xuất (mặc định 1.1)
 
 def speak(text, voice=VOICE, speed=1.0, tries=5):
     key = os.environ.get("SAYDI_API_KEY", "sv_live_injected_by_proxy")
@@ -33,11 +29,13 @@ def speak(text, voice=VOICE, speed=1.0, tries=5):
     raise RuntimeError("rate limited after retries")
 
 if __name__ == "__main__":
-    OUT.mkdir(parents=True, exist_ok=True)
-    only = sys.argv[1:]
-    speeds = json.loads(os.environ.get("SPEEDS", "{}"))
-    for name, text in LINES.items():
-        if only and name not in only: continue
-        audio, h = speak(text, speed=speeds.get(name, 1.0))
-        (OUT / f"{name}.wav").write_bytes(audio)
-        print(name, h.get("X-OV-Voice") or h.get("x-ov-voice"), h.get("X-OV-Chars") or h.get("x-ov-chars"), len(audio))
+    # python voiceover.py [ID ...]   (ID = mã đoạn "03_diahinh" hoặc mã câu "03b"; bỏ trống = tất cả)
+    CLIPS.mkdir(parents=True, exist_ok=True)
+    only = set(sys.argv[1:])
+    speeds = json.loads(SPEEDS.read_text()) if SPEEDS.exists() else {}
+    for sec, c in clips():
+        if only and sec["id"] not in only and c["id"] not in only: continue
+        sp = float(speeds.get(sec["id"], 1.1))
+        audio, h = speak(c["say"], speed=sp)
+        (CLIPS / f"{c['id']}.wav").write_bytes(audio)
+        print(c["id"], f"speed={sp:.3f}", h.get("X-OV-Voice") or h.get("x-ov-voice"), len(audio), flush=True)

@@ -14,14 +14,17 @@
 
 | Thời gian | Nội dung hình | Lời dẫn |
 |---|---|---|
-| 0–5 s | Bản đồ Đại Việt cổ, máy quay lao xuống ải Chi Lăng, núi "mọc" lên (2.5D), đội hình quân Minh ngoài cửa ải, cờ Lam Sơn bật lên trên các điểm cao, chữ lớn **LAM SƠN BÁ ĐẠO ĐẾN MỨC NÀO?** + trống trận | Ngày xưa, quân Lam Sơn bá đạo như thế nào? |
-| 5–15 s | Toàn cảnh: Đông Quan bị vây, viện binh Liễu Thăng (10 vạn) từ ải Nam Quan tiến xuống | Năm 1427, quân Minh tiến vào Đại Việt, nhằm giải cứu lực lượng đang bị vây hãm tại Đông Quan. |
-| 15–27 s | Bay vào thung lũng Chi Lăng: núi đá hiểm trở, sương mù, lối đi hẹp, núi Mã Yên | Nhưng trước mắt chúng là ải Chi Lăng, vùng núi hiểm trở, với những thung lũng và lối đi hẹp. |
-| 27–40 s | Thế trận: phục binh hai bên sườn núi, toán nghi binh nhử địch vào sâu | Nghĩa quân Lam Sơn tận dụng địa hình, tổ chức thế trận mai phục, và chờ đợi thời cơ phản công. |
-| 40–50 s | Mưa tên, phục binh đổ xuống gọng kìm, tiên phong quân Minh tan vỡ, cờ soái đổ ở núi Mã Yên | Quân Minh lọt vào thế trận, đội quân tiên phong bị đánh tan. Tướng Liễu Thăng tử trận, khiến quân Minh rơi vào thế bất lợi. |
-| 50–60 s | Kéo ra toàn cảnh: mũi tiến công tới Xương Giang, quân Minh rút về Đông Quan, thẻ kết | Chiến thắng Chi Lăng mở đường cho thắng lợi tại Xương Giang, góp phần quyết định kết thúc cuộc chiến tranh giải phóng dân tộc. |
+| 0–5 s | Bản đồ Đại Việt cổ, máy quay lao xuống ải Chi Lăng, núi "mọc" lên (2.5D), đội hình quân Minh ngoài cửa ải, cờ Lam Sơn bật lên trên các điểm cao, chữ lớn **LAM SƠN BÁ ĐẠO ĐẾN MỨC NÀO?** + trống trận | Ngày xưa, quân Lam Sơn bá đạo như thế nào? *(trống trận)* Cứ hỏi mười vạn quân Minh thì biết! |
+| 5–15 s | Toàn cảnh: Đông Quan bị vây, viện binh Liễu Thăng (10 vạn) từ ải Nam Quan tiến xuống | Năm 1427, mười vạn viện binh nhà Minh do Liễu Thăng cầm đầu, ồ ạt tràn qua ải Nam Quan. Chúng quyết giải vây cho Vương Thông, đang bị nghĩa quân Lam Sơn vây chặt trong thành Đông Quan. |
+| 15–27 s | Bay vào thung lũng Chi Lăng: núi đá hiểm trở, sương mù, lối đi hẹp, núi Mã Yên | Nhưng muốn tới Đông Quan, chúng phải vượt ải Chi Lăng. Một thung lũng hẹp dài chừng bốn cây số, phía tây là núi đá hiểm trở, phía đông là núi đất rừng rậm, giữa lòng là sông Thương. Đoàn quân đông đảo bị kéo thành một vệt dài, không thể xoay trở. |
+| 27–40 s | Thế trận: phục binh hai bên sườn núi, toán nghi binh nhử địch vào sâu | Lê Lợi đã giăng sẵn thiên la địa võng. Các tướng Lê Sát, Lưu Nhân Chú đem quân tinh nhuệ phục kín hai bên sườn núi. Tướng Trần Lựu giả thua, vừa đánh vừa lui, nhử giặc vào sâu trong ải. Liễu Thăng kiêu ngạo, dẫn hơn trăm kỵ binh lao lên trước, sa thẳng vào bẫy! |
+| 40–50 s | Mưa tên, phục binh đổ xuống gọng kìm, tiên phong quân Minh tan vỡ, cờ soái đổ ở núi Mã Yên | Hiệu lệnh vang lên! Phục binh hai bên ào ạt đổ xuống, tên bắn như mưa. Liễu Thăng bị chém tại núi Mã Yên! Mất chủ tướng, quân tiên phong hoảng loạn, giẫm đạp lên nhau, tan tác giữa lối hẹp. |
+| 50–60 s | Kéo ra toàn cảnh: mũi tiến công tới Xương Giang, quân Minh rút về Đông Quan, thẻ kết | Thừa thắng, nghĩa quân truy kích, diệt gọn tàn quân ở Xương Giang. Vương Thông ở Đông Quan buộc phải xin hòa, rút quân về nước. Hai mươi năm đô hộ của giặc Minh, chấm dứt từ đây! |
 
-**Ghi chú lịch sử:** kịch bản gốc ghi "Tướng Liễu Thăng bị bắt". Theo sử liệu (Đại Việt sử ký toàn thư, Lam Sơn thực lục), Liễu Thăng bị phục binh chém tại núi Mã Yên (tháng 10/1427) — nên lời dẫn, phụ đề và nhãn trên bản đồ dùng "**tử trận**". Muốn đổi lại: sửa `LINES["05_trandanh"]` trong `scripts/voiceover.py`, câu phụ đề trong `scripts/build_edit.py` và nhãn `lieu_thang` trong `scripts/chilang_runtime.py`, rồi chạy lại các bước tương ứng.
+Lời dẫn đọc liền mạch từ 0,25 s đến 59 s (17 câu, nghỉ giữa hai câu ≤ 0,55 s). Toàn bộ kịch bản nằm trong `scripts/narration.py`;
+`vo_fit.py` xếp từng câu vào đúng khung thời gian của cảnh hình và tính thời điểm phụ đề từ khoảng ngắt thật trong giọng đọc.
+
+**Ghi chú lịch sử:** kịch bản gốc ghi "Tướng Liễu Thăng bị bắt". Theo sử liệu (Đại Việt sử ký toàn thư, Lam Sơn thực lục), Liễu Thăng bị phục binh chém tại núi Mã Yên (tháng 10/1427), nên lời dẫn, phụ đề và nhãn trên bản đồ dùng "**bị chém / tử trận**". Muốn đổi lại: sửa câu `05b` trong `scripts/narration.py` và nhãn `lieu_thang` trong `scripts/chilang_runtime.py`, rồi chạy lại các bước tương ứng. Các chi tiết khác (10 vạn viện binh, Trần Lựu giả thua nhử địch, Lê Sát – Lưu Nhân Chú phục binh, Liễu Thăng dẫn hơn trăm kỵ binh đi trước, Vương Thông xin hòa) theo sách giáo khoa và tài liệu tuyên truyền của huyện Chi Lăng.
 
 Quy ước màu (theo sách giáo khoa lịch sử): **đỏ** = nghĩa quân Lam Sơn, **xanh sẫm** = quân Minh.
 
@@ -37,7 +40,9 @@ output/
     │   ├── geo.py                 phép chiếu (1 đơn vị Blender = 1 km, gốc tại ải Chi Lăng), địa danh
     │   ├── build_map.py           lưới địa hình, dòng chảy sông, vẽ bản đồ giấy cổ 8K, tuyến hành quân quân Minh
     │   ├── gen_sprites.py         atlas cờ, khói bụi, lớp phủ (vignette, ánh sáng, dải nền chữ)
+    │   ├── narration.py           kịch bản thuyết minh: 6 đoạn, 17 câu, khung thời gian, phụ đề
     │   ├── voiceover.py           tạo lời dẫn giọng VI Adam (SaydiVoice API; khoá đọc từ biến môi trường SAYDI_API_KEY)
+    │   ├── vo_fit.py              xếp câu vào khung thời gian, đề xuất tốc độ đọc, tính phụ đề → vo_timing.json
     │   ├── audio.py               nhạc sử thi (MIDI → FluidSynth), hiệu ứng (trống, gió, tên bay, gươm giáo, hò reo), trộn & chuẩn hoá −14 LUFS
     │   ├── chilang_runtime.py     toàn bộ chuyển động là hàm của số khung hình (được nhúng vào .blend)
     │   ├── build_scene.py         dựng cảnh WORLD trong .blend
@@ -48,7 +53,7 @@ output/
         ├── data/      DEM, tuyến đường, dữ liệu Natural Earth
         ├── textures/  bản đồ 8K (vùng + chi tiết Chi Lăng), cờ, lớp phủ
         ├── fonts/     Be Vietnam Pro, Playfair Display (giấy phép OFL)
-        ├── voice/     6 câu lời dẫn (WAV 24 kHz)
+        ├── voice/     clips/ (17 câu lời dẫn, WAV 24 kHz), speeds.json, vo_timing.json
         └── audio/     score.mid, music.wav, sfx.wav, mix_final.wav (bản trộn cuối, 60,000 s)
 ```
 
@@ -65,6 +70,7 @@ Thư mục `render/world/` (1800 PNG, vài GB) không được đưa lên git; t
 cd output/project/scripts
 python fetch_data.py && python build_map.py && python gen_sprites.py
 SAYDI_API_KEY=... python voiceover.py
+python vo_fit.py            # thêm --speeds rồi chạy lại voiceover.py nếu đoạn nào thừa/thiếu thời gian
 python audio.py
 python build_scene.py
 python render.py 1 1800 & python render.py 1 1800 & wait     # ~1,5–2 giờ trên 4 nhân CPU

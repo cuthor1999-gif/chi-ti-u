@@ -127,22 +127,9 @@ for i, (kick, title, f0, f1) in enumerate(CHAPTERS):
     key(ln.transform, "scale_x", [(f0 + 4, 0.0), (f0 + 16, 220 / 1920)])
 
 # ------------------------------------------------------------- PHỤ ĐỀ (khớp giọng đọc)
-SUBS = [
-    (0.45, 2.75, "Ngày xưa, quân Lam Sơn bá đạo như thế nào?"),
-    (5.55, 7.25, "Năm 1427,"),
-    (7.35, 9.55, "quân Minh tiến vào Đại Việt,"),
-    (9.55, 12.10, "nhằm giải cứu lực lượng đang bị vây hãm tại Đông Quan."),
-    (15.55, 17.55, "Nhưng trước mắt chúng là ải Chi Lăng,"),
-    (17.60, 20.60, "vùng núi hiểm trở, với những thung lũng và lối đi hẹp."),
-    (27.65, 29.70, "Nghĩa quân Lam Sơn tận dụng địa hình,"),
-    (29.75, 33.00, "tổ chức thế trận mai phục, và chờ đợi thời cơ phản công."),
-    (40.55, 42.00, "Quân Minh lọt vào thế trận,"),
-    (42.00, 43.80, "đội quân tiên phong bị đánh tan."),
-    (43.85, 45.45, "Tướng Liễu Thăng tử trận,"),
-    (45.45, 47.40, "khiến quân Minh rơi vào thế bất lợi."),
-    (50.55, 53.80, "Chiến thắng Chi Lăng mở đường cho thắng lợi tại Xương Giang,"),
-    (53.85, 57.00, "góp phần quyết định kết thúc cuộc chiến tranh giải phóng dân tộc."),
-]
+import json   # thời điểm phụ đề do vo_fit.py tính từ giọng đọc thực tế
+SUBS = [(x["t0"], x["t1"], x["text"]) for x in
+        json.loads((ROOT / "assets" / "voice" / "vo_timing.json").read_text())["subs"]]
 for i, (t0, t1, txt) in enumerate(SUBS):
     f0 = int(round(t0 * 30)) + 1; f1 = int(round(t1 * 30)) + 1
     s = text(f"SUB{i:02d}", txt, f0, f1, 0.5, 0.085, 46, "semi", (1.0, 1.0, 1.0), 12 + (i % 2), outline=0.18, fin=3, fout=3)

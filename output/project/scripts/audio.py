@@ -3,7 +3,7 @@ hiệu ứng (gió, trống trận, giao chiến, tên bay, hò reo) tổng hợ
 
 Chạy: python audio.py      → assets/audio/music.wav, sfx.wav, mix_final.wav
 """
-import subprocess, wave, math
+import subprocess, wave, math, json
 from pathlib import Path
 import numpy as np
 import mido
@@ -18,9 +18,8 @@ DUR = 60.0
 N = int(SR * DUR)
 rng = np.random.default_rng(1427)
 
-# Lịch giọng đọc (giây) – khớp với hình
-VO = [("01_hook", 0.25), ("02_boicanh", 5.40), ("03_diahinh", 15.40),
-      ("04_thetran", 27.50), ("05_trandanh", 40.40), ("06_ketthuc", 50.40)]
+# Lịch giọng đọc: vo_fit.py xếp từng câu vào khung thời gian của cảnh → assets/voice/vo_timing.json
+VO_TIMING = VOICE / "vo_timing.json"
 
 # ===================================================================== NHẠC (MIDI)
 BPM = 96.0
@@ -365,13 +364,19 @@ def main():
     # giọng
     voice = np.zeros((N, 2), np.float32)
     vmask = np.zeros(N, np.float32)
-    for name, t0 in VO:
-        v = read_wav(VOICE / f"{name}.wav")
+    for c in json.loads(VO_TIMING.read_text())["clips"]:
+        v = read_wav(VOICE / c["file"])
+        v = v[int(c["trim0"] * SR): int((c["trim0"] + c["dur"]) * SR)]
         v = hp(v, 75)
-        v = v / (np.abs(v).max() + 1e-9) * 0.9
-        place(voice, v, t0, 1.0)
-        i0 = int(t0 * SR); i1 = min(N, i0 + len(v)); vmask[i0:i1] = 1.0
-    # né tiếng theo mức thực tế: khi có giọng, giữ nhạc thấp hơn giọng ~12 dB, hiệu ứng ~15 dB
+        fade = min(len(v) // 4, int(0.015 * SR))          # vào/ra 15 ms, tránh tiếng tách
+        v[:fade] *= np.linspace(0, 1, fade)[:, None]; v[-fade:] *= np.linspace(1, 0, fade)[:, None]
+        # cân mức theo độ to khi đang nói (không theo đỉnh) để các câu đều nhau
+        fr = v[: len(v) // 480 * 480].mean(1).reshape(-1, 480)
+        r = np.sqrt((fr ** 2).mean(1)); act = r[r > r.max() * 0.1]
+        g = min(0.16 / (np.sqrt((act ** 2).mean()) + 1e-9), 0.95 / (np.abs(v).max() + 1e-9))
+        place(voice, v * g, c["start"], 1.0)
+        i0 = int(c["start"] * SR); i1 = min(N, i0 + len(v)); vmask[i0:i1] = 1.0
+    # né tiếng theo mức thực tế: khi có giọng, giữ nhạc thấp hơn giọng ~11 dB, hiệu ứng ~14 dB
     k = int(0.3 * SR)
     sm = np.clip(np.convolve(vmask, np.ones(k) / k, mode="same") * 1.5, 0, 1)
     def duck(x, target_db, gain):
@@ -380,7 +385,7 @@ def main():
         g = np.convolve(g, np.ones(int(0.2 * SR)) / int(0.2 * SR), mode="same")
         return (1 - sm) + sm * g
     vlev = 0.95
-    mix = music * 0.8 * duck(music, -29.0, 0.8)[:, None] + fx * 0.85 * duck(fx, -31.0, 0.85)[:, None] + voice * vlev
+    mix = music * 0.8 * duck(music, -27.5, 0.8)[:, None] + fx * 0.85 * duck(fx, -30.5, 0.85)[:, None] + voice * vlev
     # fade cuối
     fade = np.ones(N, np.float32); nf = int(0.6 * SR); fade[-nf:] = np.linspace(1, 0, nf)
     mix *= fade[:, None]
