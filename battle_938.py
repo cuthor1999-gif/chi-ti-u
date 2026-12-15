@@ -353,14 +353,16 @@ def terrain_height(x, y, detail=True):
     land = land + hills * smoothstep(1.25, 2.6, t_main)
     # sông chính
     bed = -6.3 + 0.7 * fbm(x / 500.0, y / 500.0, 3, seed=41) - 2.0 * smoothstep(-1800, -5000, y)
-    river = bed + (0.9 - bed) * smoothstep(0.30, 1.18, t_main)
+    # profile sông: đáy → bãi bùn bờ (0.9 m) → tiếp tục dâng ra xa để không kẹp đất liền
+    river = bed + (0.9 - bed) * smoothstep(0.30, 1.18, t_main) + 2.6 * smoothstep(1.15, 2.3, t_main) \
+        + 600.0 * smoothstep(2.3, 9.0, t_main)
     z = smin(land, river, 1.4)
     # nhánh sông / lạch triều
     for P, hw0, hw1, depth in CREEKS:
         d, s = polyline_dist(x, y, P)
         cw = hw0 + (hw1 - hw0) * s
         tt = d / cw
-        cbed = -depth + (0.8 + depth) * smoothstep(0.22, 1.25, tt)
+        cbed = -depth + (0.8 + depth) * smoothstep(0.22, 1.25, tt) + 300.0 * smoothstep(1.25, 2.0, tt) ** 2
         z = np.where(tt < 2.0, smin(z, cbed, 1.0), z)
     # cù lao / bãi bồi
     for ix, iy, R, H in ISLANDS:
@@ -449,6 +451,8 @@ class NT:
         if isinstance(val, bpy.types.NodeSocket):
             self.L.new(val, sock)
         elif val is not None:
+            if isinstance(val, (tuple, list)) and len(val) == 3 and getattr(sock, "type", "") == "RGBA":
+                val = tuple(val) + (1.0,)
             sock.default_value = val
 
     def node(self, typ, inputs=None, **attrs):
@@ -505,10 +509,10 @@ class NT:
         n = self.node("ShaderNodeTexNoise", noise_dimensions=dim)
         if vec is not None:
             self.set(n.inputs["Vector"], vec)
-        n.inputs["Scale"].default_value = scale
-        n.inputs["Detail"].default_value = detail
-        n.inputs["Roughness"].default_value = rough
-        n.inputs["Distortion"].default_value = distort
+        self.set(n.inputs["Scale"], scale)
+        self.set(n.inputs["Detail"], detail)
+        self.set(n.inputs["Roughness"], rough)
+        self.set(n.inputs["Distortion"], distort)
         if w is not None:
             self.set(n.inputs["W"], w)
         return n
@@ -532,8 +536,8 @@ class NT:
 
     def bump(self, height, strength=0.3, dist=0.1, normal=None):
         n = self.node("ShaderNodeBump")
-        n.inputs["Strength"].default_value = strength
-        n.inputs["Distance"].default_value = dist
+        self.set(n.inputs["Strength"], strength)
+        self.set(n.inputs["Distance"], dist)
         self.set(n.inputs["Height"], height)
         if normal is not None:
             self.set(n.inputs["Normal"], normal)
@@ -1485,13 +1489,21 @@ def scatter_object(name, coll_name, asset_coll, P, rotz, scale, variant):
     me.update()
     ob = new_obj(name, me, coll_name)
     mod = ob.modifiers.new("Scatter", "NODES")
-    mod.node_group = OBJ.setdefault("gn_scatter", scatter_gn_group())
-    for key in mod.keys():
-        pass
-    # gán collection vào input thứ 2 của modifier
-    ident = mod.node_group.interface.items_tree["Collection"].identifier
-    mod[ident] = asset_coll
+    if "gn_scatter" not in OBJ:
+        OBJ["gn_scatter"] = scatter_gn_group()
+    mod.node_group = OBJ["gn_scatter"]
+    set_modifier_input(mod, "Collection", asset_coll)
     return ob
+
+
+def set_modifier_input(mod, name, value):
+    """Gán giá trị input của modifier Geometry Nodes (API Blender 5.x, fallback 4.x)."""
+    ident = mod.node_group.interface.items_tree[name].identifier
+    props = getattr(mod, "properties", None)
+    if props is not None and hasattr(props, "inputs"):
+        getattr(props.inputs, ident).value = value
+    else:
+        mod[ident] = value
 
 
 def sample_points(n_cand, bounds, density_fn, rng, max_n=None):
@@ -1883,3 +1895,1096 @@ VIET_VARIANTS = [
     dict(L=14, B=2.4, rowers=6, standing=3, canopy=True, sail=True, sail_ang=1.7),
     dict(L=19, B=3.1, rowers=9, standing=5, canopy=True, sail=True, sail_ang=1.4, drum=True),   # thuyền chỉ huy
 ]
+
+
+# =============================================================================
+# 8. HẠM ĐỘI & BIÊN ĐẠO CHUYỂN ĐỘNG (theo từng shot; cắt cảnh cho phép nhảy thời gian)
+# =============================================================================
+FRAMES = np.arange(F_START, F_END + 1)
+SHOT_LAST = [b for _, _, b in SHOTS]
+
+
+class Boat:
+    def __init__(self, name, kind, group, variant, meta):
+        self.name, self.kind, self.group, self.variant, self.meta = name, kind, group, variant, meta
+        self.spec = {}
+        self.L = meta["L"]; self.B = meta["B"]; self.draft = meta["draft"]
+        self.stuck_tip = None
+        self.retreat = False
+        self.track = None   # (n_frames, 6): x, y, z, heel, pitch, heading
+        self.wake = None
+
+    def set(self, shot, p0, p1=None, h0=None, h1=None, ease="io", f_end=None):
+        self.spec[shot] = (np.asarray(p0, float), np.asarray(p1 if p1 is not None else p0, float), h0, h1, ease, f_end)
+
+
+def shot_of(f):
+    for n, a, b in SHOTS:
+        if a <= f <= b:
+            return n, a, b
+    return SHOTS[-1]
+
+
+def poisson(n, sampler, min_d, rng, existing=(), tries=20000, check=None):
+    pts = []
+    ex = [(np.asarray(p[:2]), r) for p, r in existing]
+    for _ in range(tries):
+        if len(pts) >= n:
+            break
+        p = sampler(rng)
+        if any(np.hypot(*(p - q)) < min_d for q in pts):
+            continue
+        if any(np.hypot(*(p - q)) < r for q, r in ex):
+            continue
+        if check is not None and not check(p):
+            continue
+        pts.append(p)
+    if len(pts) < n:
+        log(f"  ! poisson chỉ đặt được {len(pts)}/{n}")
+    return pts
+
+
+def ang_lerp(a, b, u):
+    d = (b - a + math.pi) % (2 * math.pi) - math.pi
+    return a + d * u
+
+
+BOATS = []
+
+
+def build_fleets():
+    rng = np.random.default_rng(9380)
+    han_meshes = [build_han_variant(i, p) for i, p in enumerate(HAN_VARIANTS)]
+    han_damaged = {i: build_han_variant(i, HAN_VARIANTS[i], damaged=True) for i in (0, 1, 3)}
+    viet = [build_viet_variant(i, p) for i, p in enumerate(VIET_VARIANTS)]
+    flag_han = flag_mesh("FlagHan", 3.4, 2.1)
+    flag_viet = flag_mesh("FlagViet", 2.2, 1.4)
+    flag_cmd = flag_mesh("FlagCommand", 3.4, 2.2)
+    wakes = {}
+
+    # ---------------- vị trí cuối (trận địa) ----------------
+    def field_sampler(r):
+        return rpos(r.uniform(-20, 185), r.uniform(-0.55, 0.55))
+
+    def trail_sampler(r):
+        return rpos(r.uniform(-700, -100), r.uniform(-0.45, 0.45))
+    F = poisson(14, field_sampler, 42, rng)
+    T = poisson(22, trail_sampler, 46, rng)
+    han_final = [(p, "field") for p in F] + [(p, "trail") for p in T]
+    han_final.sort(key=lambda q: -q[0][1])
+    damaged_ids = set()
+    for k, (p, role) in enumerate(han_final):
+        v = int(rng.integers(0, len(HAN_VARIANTS)))
+        me, meta = han_meshes[v]
+        b = Boat(f"HanShip_{k:02d}", "han", role, v, meta)
+        b.final = p
+        b.drift = rng.uniform(-0.45, 0.45)
+        b.turn = (1 if rng.random() < 0.5 else -1) * rng.uniform(2.6, 3.1)
+        b.heel_dir = 1 if rng.random() < 0.5 else -1
+        b.heel_max = math.radians(rng.uniform(7, 15))
+        b.mesh = me
+        b.damaged_mesh = han_damaged[v][0] if (v in han_damaged and role == "field" and len(damaged_ids) < 4) else None
+        if b.damaged_mesh is not None:
+            damaged_ids.add(k)
+        BOATS.append(b)
+    hans = [b for b in BOATS if b.kind == "han"]
+    # độ cao đỉnh cọc dưới mỗi thuyền trong trận địa
+    for b in hans:
+        hdg = heading_up(b.final[1])
+        if b.group == "field":
+            d = STAKES[:, :2] - b.final
+            along = d[:, 0] * math.cos(hdg) + d[:, 1] * math.sin(hdg)
+            across = -d[:, 0] * math.sin(hdg) + d[:, 1] * math.cos(hdg)
+            sel = (np.abs(along) < b.L * 0.45) & (np.abs(across) < b.B * 0.35)
+            b.stuck_tip = float(STAKES[sel, 2].max()) if sel.any() else None
+        b.bed = float(terrain_height(np.array([b.final[0]]), np.array([b.final[1]]))[0])
+    # ---------------- đội hình hàng dọc tiến vào cửa sông (cảnh 2) ----------------
+    for k, b in enumerate(hans):
+        rank, lane = divmod(k, 3)
+        y = -2620 - rank * 82 + rng.uniform(-10, 10)
+        n = (lane - 1) * 0.21 + rng.uniform(-0.03, 0.03)
+        b.col0 = rpos(y, n); b.col1 = rpos(y + 45, n)
+    trail = [b for b in hans if b.group == "trail"]
+    for i, b in enumerate(trail):
+        b.retreat = i % 4 != 3
+    for b in hans:
+        up = heading_up(b.final[1])
+        b.set("SH1", b.col0 + np.array([0, -5200]), h0=heading_up(-7800), h1=heading_up(-7800))
+        b.set("SH2", b.col0, b.col1, heading_up(b.col0[1]), heading_up(b.col1[1]), "lin")
+        if b.group == "field":
+            b.set("SH3", rpos(b.final[1] - 215, (b.final[0] - float(river_cx(b.final[1]))) / float(river_hw(b.final[1]))),
+                  b.final, up, up + b.drift * 0.35, "out", f_end=458)
+        else:
+            b.set("SH3", rpos(b.final[1] - 235, (b.final[0] - float(river_cx(b.final[1]))) / float(river_hw(b.final[1]))),
+                  b.final, up, up, "out", f_end=482)
+    # ---------------- quân Việt ----------------
+    vrng = np.random.default_rng(1009)
+    groups = [("lure", 8), ("main", 6), ("east", 20), ("west", 18)]
+    k = 0
+    for g, n in groups:
+        for i in range(n):
+            if g == "main" and i == 0:
+                v = 5
+            else:
+                v = int(vrng.integers(0, 5))
+            me, meta, oars = viet[v]
+            b = Boat(f"VietBoat_{g}_{i:02d}", "viet", g, v, meta)
+            b.mesh = me; b.oars_src = oars; b.idx = i
+            BOATS.append(b)
+            k += 1
+    viets = [b for b in BOATS if b.kind == "viet"]
+    G = {g: [b for b in viets if b.group == g] for g, _ in groups}
+    han_pos_end = [(b.final, b.L * 0.5 + 9) for b in hans]
+
+    def place(boats, shot, sampler, min_d, f_check, focus, move, ease="out", excl=(), head_to_focus=True):
+        pts = poisson(len(boats), sampler, min_d, vrng, existing=list(excl),
+                      check=lambda p: depth_ok(p[0], p[1], f_check, 0.5))
+        for b, p in zip(boats, pts):
+            fp = focus(p) if callable(focus) else np.asarray(focus)
+            d = fp - p; d = d / (np.linalg.norm(d) + 1e-9)
+            p1 = p + d * move
+            h = math.atan2(d[1], d[0])
+            b.set(shot, p, p1, h, h, ease)
+        return pts
+
+    # Lure: dụ địch
+    for i, b in enumerate(G["lure"]):
+        r, c = divmod(i, 2); n = (-0.12 if c == 0 else 0.12)
+        down = heading_up(420) + math.pi
+        b.set("SH1", rpos(420 + r * 46, n), rpos(417 + r * 46, n), down, down)
+        b.set("SH2", rpos(-1700 + r * 42, n * 0.8), rpos(-1655 + r * 42, n * 0.8), heading_up(-1700), heading_up(-1650), "lin")
+        b.set("SH3", rpos(395 + r * 42, n), rpos(428 + r * 42, n), heading_up(400), heading_up(430), "lin")
+        b.set("SH4a", rpos(440 + r * 40, n), rpos(436 + r * 40, n), heading_up(440), heading_up(440) + math.pi * (1 if c else -1), "io")
+    for i, b in enumerate(G["main"]):
+        r, c = divmod(i, 2); n = (-0.15 if c == 0 else 0.15) if i else 0.0
+        down = heading_up(760) + math.pi
+        p = rpos(760 + r * 60, n)
+        for s in ("SH1", "SH2", "SH3"):
+            b.set(s, p, p + np.array([0, -2.0]), down, down)
+        b.set("SH4a", p, rpos(735 + r * 60, n), down, down, "in")
+    for gname, creek in (("east", EAST_CREEK), ("west", WEST_CREEK)):
+        for i, b in enumerate(G[gname]):
+            s = 285 + i * 24
+            (px, py), tang = polyline_point(creek, s)
+            off = (11 if i % 2 else -11)
+            pp = np.array([px - math.sin(tang) * off, py + math.cos(tang) * off])
+            out = tang + math.pi
+            for sh in ("SH1", "SH2", "SH3"):
+                b.set(sh, pp, pp, out, out)
+            (qx, qy), t2 = polyline_point(creek, s - 45)
+            q = np.array([qx - math.sin(t2) * off, qy + math.cos(t2) * off])
+            (rx_, ry_), t3 = polyline_point(creek, s - 72)
+            r_ = np.array([rx_ - math.sin(t3) * off, ry_ + math.cos(t3) * off])
+            b.set("SH4a", q, r_, t2 + math.pi, t3 + math.pi, "lin")
+    center = rpos(80, 0.0)
+    trail_cent = np.mean([b.final for b in trail], 0)
+    # SH4b: xông ra tấn công
+    north = G["lure"] + G["main"] + G["east"]
+    place(G["lure"], "SH4b", lambda r: rpos(r.uniform(330, 420), r.uniform(-0.35, 0.35)), 24, 610, center, 30, "lin")
+    ex_n = [(b.spec["SH4b"][0], 24) for b in G["lure"]]
+    place(G["main"], "SH4b", lambda r: rpos(r.uniform(470, 560), r.uniform(-0.3, 0.3)), 26, 610, center, 30, "lin", excl=ex_n)
+    ex_n += [(b.spec["SH4b"][0], 24) for b in G["main"]]
+    place(G["east"], "SH4b", lambda r: rpos(r.uniform(300, 640), r.uniform(0.0, 0.62)), 22, 610, center, 30, "lin", excl=ex_n)
+    place(G["west"], "SH4b", lambda r: rpos(r.uniform(-640, -200), r.uniform(-0.55, 0.5)), 22, 610,
+          lambda p: min([h.final for h in trail], key=lambda q: np.hypot(*(q - p))), 25, "lin", excl=han_pos_end)
+    # SH4c/SH4d: bao vây & áp sát
+    for shot, ylo, mv, mind in (("SH4c", (232, 360), 14, 21), ("SH4d", (228, 320), 12, 19)):
+        exn = []
+        for grp in (G["main"], G["lure"], G["east"]):
+            pts = place(grp, shot, lambda r: rpos(r.uniform(*ylo), r.uniform(-0.62, 0.62)), mind, 700, center, mv, "lin", excl=exn)
+            exn += [(p, mind) for p in pts]
+        place(G["west"], shot, lambda r: rpos(r.uniform(-680, -110), r.uniform(-0.55, 0.55)), mind, 700,
+              lambda p: min([h.final for h in trail], key=lambda q: np.hypot(*(q - p))), mv, "lin", excl=han_pos_end)
+    # SH5: giữ vị trí phía bắc, cánh tây truy kích xuống hạ lưu
+    for b in north:
+        p0, p1, h0, h1, _, _ = b.spec["SH4d"]
+        b.set("SH5", p1, p1 + (p1 - p0) * 0.4, h1, h1, "out")
+    for b in G["west"]:
+        p0, p1, h0, h1, _, _ = b.spec["SH4d"]
+        y1 = p1[1] - 170
+        dn = heading_up(p1[1]) + math.pi
+        b.set("SH5", p1, rpos(y1, np.clip((p1[0] - float(river_cx(p1[1]))) / float(river_hw(p1[1])), -0.5, 0.5)), h1, dn, "io")
+    log(f"Hạm đội: {len(hans)} thuyền Nam Hán, {len(viets)} thuyền Việt")
+    return flag_han, flag_viet, flag_cmd, han_damaged
+
+
+def han_override(b, f):
+    """Tư thế thuyền Nam Hán ở cảnh 4–5 (hàm theo thời gian toàn cục)."""
+    up = heading_up(b.final[1])
+    if b.group == "field":
+        return b.final, up + b.drift * (0.35 + 0.65 * float(smoothstep(458, 900, f)))
+    sh = shot_of(f)[0]
+    if sh == "SH5" and b.retreat:
+        a, z = SHOT_RANGE["SH5"]
+        u = float(ease_in((f - a) / (z - a)))
+        p0 = b.final + np.array([0, -15.0])
+        n = (b.final[0] - float(river_cx(b.final[1]))) / float(river_hw(b.final[1]))
+        p1 = rpos(b.final[1] - 15 - 250, n * 0.8)
+        return p0 + (p1 - p0) * u, up + b.turn
+    k = float(smoothstep(545, 780, f))
+    return b.final + np.array([0, -15.0 * k]), up + b.turn * k
+
+
+def _smooth_rows(a, sigma):
+    """Lọc Gauss theo trục thời gian (axis=1), biên 'nearest'."""
+    r = int(3 * sigma)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2); k /= k.sum()
+    pad = np.concatenate([np.repeat(a[:, :1], r, 1), a, np.repeat(a[:, -1:], r, 1)], 1)
+    out = np.empty_like(a)
+    for i in range(a.shape[0]):
+        for c in range(a.shape[2]):
+            out[i, :, c] = np.convolve(pad[i, :, c], k, mode="valid")
+    return out
+
+
+def _resolve(mobile, fixed, iters, k_fixed, k_self, margin_fixed, margin_self, keep_in_river=True):
+    """Đẩy các thuyền `mobile` khỏi vùng an toàn quanh `fixed` và quanh nhau.
+    Lực đẩy được làm mượt theo thời gian trong từng shot (không giật hình)."""
+    if not mobile:
+        return 0.0
+    MR = np.array([b.L / 2 for b in mobile])
+    orig = np.stack([b.track[:, :2] for b in mobile]).copy()
+    o_n = (orig[..., 0] - river_cx(orig[..., 1])) / river_hw(orig[..., 1])
+    eye = np.eye(len(mobile), dtype=bool)[:, :, None]
+    if fixed:
+        FP = np.stack([b.track[:, :2] for b in fixed]); FR = np.array([b.L / 2 for b in fixed])
+    for it in range(iters):
+        VP = np.stack([b.track[:, :2] for b in mobile])
+        push = np.zeros_like(VP)
+        if fixed:
+            d = VP[:, None] - FP[None]
+            dist = np.linalg.norm(d, axis=-1)
+            pen = np.clip((FR[None, :, None] + MR[:, None, None]) * k_fixed + margin_fixed - dist, 0, None)
+            push += (d / (dist[..., None] + 1e-6) * pen[..., None]).sum(1)
+        d = VP[:, None] - VP[None]
+        dist = np.linalg.norm(d, axis=-1)
+        pen = np.where(eye, 0.0, np.clip((MR[:, None, None] + MR[None, :, None]) * k_self + margin_self - dist, 0, None))
+        push += 0.5 * (d / (dist[..., None] + 1e-6) * pen[..., None]).sum(1)
+        if not push.any():
+            break
+        sm = np.zeros_like(push)
+        for _, a, z in SHOTS:
+            idx = (FRAMES >= a) & (FRAMES <= z)
+            sm[:, idx] = _smooth_rows(push[:, idx], 5.0) * 1.6
+        new = VP + sm
+        if keep_in_river:   # không đẩy thuyền đang ở giữa sông lên bãi bùn
+            n = (new[..., 0] - river_cx(new[..., 1])) / river_hw(new[..., 1])
+            lim = (np.abs(o_n) <= 0.85) & (np.abs(n) > 0.85)
+            new[..., 0] = np.where(lim, river_cx(new[..., 1]) + np.sign(n) * 0.85 * river_hw(new[..., 1]), new[..., 0])
+        for bt, P in zip(mobile, new):
+            bt.track[:, :2] = P
+    moved = np.linalg.norm(np.stack([b.track[:, :2] for b in mobile]) - orig, axis=-1)
+    return float(moved.max())
+
+
+def resolve_collisions():
+    hans = [b for b in BOATS if b.kind == "han"]
+    viets = [b for b in BOATS if b.kind == "viet"]
+    field = [b for b in hans if b.group == "field"]
+    trail = [b for b in hans if b.group == "trail"]
+    m1 = _resolve(trail, field, 10, 0.9, 0.9, 4.0, 4.0)
+    m2 = _resolve(viets, hans, 10, 1.0, 0.8, 5.0, 2.5)
+    log(f"Giải va chạm: Nam Hán dịch tối đa {m1:.1f} m, thuyền Việt dịch tối đa {m2:.1f} m")
+
+
+def compute_tracks():
+    for b in BOATS:
+        tr = np.zeros((len(FRAMES), 6))
+        for j, f in enumerate(FRAMES):
+            sh, a, z = shot_of(f)
+            if b.kind == "han" and sh in ("SH4a", "SH4b", "SH4c", "SH4d", "SH5"):
+                p, h = han_override(b, f)
+            else:
+                spec = b.spec.get(sh)
+                if spec is None:   # giữ tư thế của shot gần nhất trước đó
+                    prev = [s for s, _, _ in SHOTS if s in b.spec and SHOT_RANGE[s][1] < f]
+                    spec = b.spec[prev[-1]] if prev else b.spec[min(b.spec, key=lambda s: SHOT_RANGE[s][0])]
+                    p0, p1, h0, h1, ease, fe = spec
+                    p, h = p1, (h1 if h1 is not None else h0)
+                else:
+                    p0, p1, h0, h1, ease, fe = spec
+                    end = fe if fe else z
+                    u = float(EASES[ease]((f - a) / max(end - a, 1)))
+                    p = p0 + (p1 - p0) * u
+                    if h0 is None:
+                        d = p1 - p0
+                        h = math.atan2(d[1], d[0])
+                    else:
+                        h = ang_lerp(h0, h1 if h1 is not None else h0, u)
+            tr[j, 0:2] = p; tr[j, 5] = h
+        b.track = tr
+    resolve_collisions()
+    for b in BOATS:
+        tr = b.track
+        wl = water_level(FRAMES)
+        z = wl.copy()
+        heel = np.zeros_like(wl); pitch = np.zeros_like(wl)
+        if b.kind == "han":
+            if b.group == "field" and b.stuck_tip is not None:
+                ground = b.stuck_tip + b.draft - 0.3
+                lift = np.clip(ground - wl, 0, None)
+                z = wl + lift * 0.55
+                k = np.clip(lift / 1.6, 0, 1)
+                heel = b.heel_dir * b.heel_max * k
+                pitch = math.radians(3.0) * k * (1 if b.heel_dir > 0 else -1)
+                b.lift = lift
+            else:
+                ground = b.bed + b.draft - 0.45
+                lift = np.clip(ground - wl, 0, None) * (FRAMES > 470)
+                z = wl + lift * 0.8
+                heel = b.heel_dir * math.radians(4) * np.clip(lift / 1.0, 0, 1)
+                b.lift = lift
+        tr[:, 2] = z; tr[:, 3] = heel; tr[:, 4] = pitch
+        tr[:, 5] = np.unwrap(tr[:, 5])
+        # tốc độ -> vệt sóng (bỏ qua bước nhảy tại điểm cắt cảnh)
+        sp = np.zeros(len(FRAMES))
+        d = np.hypot(np.diff(tr[:, 0]), np.diff(tr[:, 1])) * FPS
+        sp[1:] = d
+        for last in SHOT_LAST[:-1]:
+            j = last - F_START + 1
+            if j < len(sp):
+                sp[j] = sp[j + 1] if j + 1 < len(sp) else 0
+        sp = np.convolve(sp, np.ones(7) / 7, mode="same")
+        stuck = getattr(b, "lift", np.zeros(len(FRAMES)))
+        b.wake = np.clip(sp / (4.5 if b.kind == "viet" else 4.0), 0, 1) * (np.asarray(stuck) < 0.05)
+        b.track = tr
+
+
+def instantiate_boats(flag_han, flag_viet, flag_cmd, han_damaged):
+    rng = np.random.default_rng(77)
+    wake_cache = {}
+    const = set(SHOT_LAST[:-1])
+    han_cols = [(0.32, 0.03, 0.02, 1), (0.04, 0.035, 0.03, 1), (0.55, 0.38, 0.04, 1), (0.25, 0.08, 0.03, 1)]
+    viet_cols = [(0.6, 0.05, 0.03, 1), (0.72, 0.5, 0.06, 1), (0.5, 0.04, 0.03, 1)]
+    for b in BOATS:
+        ob = new_obj(b.name, b.mesh, "BOATS")
+        ob.rotation_mode = "XYZ"
+        tr = b.track
+        keyframes(ob, "location", FRAMES, tr[:, 0:3])
+        keyframes(ob, "rotation_euler", FRAMES, tr[:, [3, 4, 5]])
+        _set_const(ob, const)
+        # nhấp nhô theo sóng (F-curve noise)
+        cb = _channelbag(ob)
+        for path, idx, st, sc in (("location", 2, 0.07 if b.kind == "han" else 0.1, 38), ("rotation_euler", 0, 0.012, 30),
+                                  ("rotation_euler", 1, 0.008, 44)):
+            fc = cb.fcurves.find(path, index=idx)
+            m = fc.modifiers.new("NOISE")
+            m.scale = sc; m.strength = st * 2; m.phase = float(rng.uniform(0, 100)); m.offset = float(rng.uniform(0, 100))
+        b.obj = ob
+        # thân thuyền hư hại (thay ở cảnh 4–5)
+        if b.kind == "han" and b.damaged_mesh is not None:
+            dob = new_obj(b.name + "_Damaged", b.damaged_mesh, "BOATS")
+            dob.parent = ob
+            keyframes(ob, "hide_render", [F_START, 541], [0, 1], "CONSTANT")
+            keyframes(dob, "hide_render", [F_START, 541], [1, 0], "CONSTANT")
+            ob.visible_camera = True
+        # cờ
+        fm = flag_cmd if (b.kind == "viet" and b.variant == 5) else (flag_han if b.kind == "han" else flag_viet)
+        fl = new_obj(b.name + "_Flag", fm, "BOATS")
+        fl.parent = b.obj
+        fl.location = b.meta["flag"]
+        fl.rotation_euler = (math.radians(90), 0, float(rng.uniform(-0.35, 0.35)))
+        fl.color = han_cols[int(rng.integers(0, len(han_cols)))] if b.kind == "han" else viet_cols[int(rng.integers(0, len(viet_cols)))]
+        if b.kind == "han" and b.damaged_mesh is not None:
+            keyframes(fl, "hide_render", [F_START, 541], [0, 1], "CONSTANT")   # cột cờ gãy theo cột buồm
+        vg = fl.vertex_groups.new(name="wave")
+        for v in fm.vertices:
+            vg.add([v.index], float(min(1.0, abs(v.co.x) / 1.2)), "REPLACE")
+        w = fl.modifiers.new("Wave", "WAVE")
+        w.use_x = True; w.use_y = False; w.use_normal = False; w.use_cyclic = True
+        w.height = 0.22; w.width = 1.1; w.narrowness = 1.2; w.speed = 0.09
+        w.time_offset = float(rng.uniform(-60, 0)); w.vertex_group = "wave"
+        # vệt sóng
+        key = (b.kind, b.variant)
+        if key not in wake_cache:
+            wake_cache[key] = wake_mesh(f"Wake_{b.kind}_{b.variant}", b.L, b.meta["hb"])
+        wk = new_obj(b.name + "_Wake", wake_cache[key], "BOATS")
+        wk.parent = b.obj
+        wk["wake"] = 0.0
+        keyframes(wk, '["wake"]', FRAMES[::2], b.wake[::2])
+        wk.visible_shadow = False
+        # mái chèo (shape key + xoay nhúng nước, lặp chu kỳ)
+        if b.kind == "viet":
+            per = 40
+            ph = int(rng.integers(0, per))
+            for nm, side in (("P", 1), ("S", -1)):
+                src, key_co = b.oars_src[nm]
+                me = src.copy(); me.name = f"{b.name}_Oars{nm}"
+                origin = np.array([0, side * b.meta["hb"] * 0.95, b.meta["pivot_z"]], np.float32)
+                co = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co)
+                me.vertices.foreach_set("co", (co.reshape(-1, 3) - origin).ravel())
+                oo = new_obj(f"{b.name}_Oars{nm}", me, "BOATS")
+                oo.parent = b.obj; oo.location = origin.tolist()
+                oo.shape_key_add(name="Basis")
+                sk = oo.shape_key_add(name="Fwd")
+                sk.data.foreach_set("co", (key_co - origin).ravel())
+                ts = np.arange(0, per + 1, 5) + ph
+                ph_t = 2 * np.pi * (ts - ph) / per
+                keyframes(me.shape_keys, 'key_blocks["Fwd"].value', ts, 0.5 - 0.5 * np.cos(ph_t), "BEZIER")
+                dip = side * math.radians(11) * (0.5 + 0.5 * np.sin(ph_t))
+                keyframes(oo, "rotation_euler", ts, np.stack([dip, np.zeros_like(dip), np.zeros_like(dip)], 1), "BEZIER")
+                for idb, path in ((me.shape_keys, 'key_blocks["Fwd"].value'), (oo, "rotation_euler")):
+                    for fc in _channelbag(idb).fcurves:
+                        fc.modifiers.new("CYCLES")
+
+
+def _set_const(idblock, const_frames):
+    """Key cuối mỗi shot = CONSTANT để motion blur không kéo vệt qua điểm cắt cảnh."""
+    cb = _channelbag(idblock)
+    for fc in cb.fcurves:
+        for kp in fc.keyframe_points:
+            if int(round(kp.co[0])) in const_frames:
+                kp.interpolation = "CONSTANT"
+
+
+# =============================================================================
+# 9. HỆ THỐNG CAMERA (8 shot, nội suy Hermite có ease-in/out, look-at + DOF)
+# =============================================================================
+CAMS = {}
+CAM_TRACKS = {}
+
+
+def bpos(b, f):
+    return b.track[int(f) - F_START, :3].copy()
+
+
+def bhead(b, f):
+    return float(b.track[int(f) - F_START, 5])
+
+
+def fwd(h):
+    return np.array([math.cos(h), math.sin(h), 0.0])
+
+
+def right(h):
+    return np.array([math.sin(h), -math.cos(h), 0.0])
+
+
+def W(f):
+    return float(water_level(f))
+
+
+def P3(xy, z):
+    return np.array([float(xy[0]), float(xy[1]), float(z)])
+
+
+def C(y, n=0.0, z=0.0):
+    return P3(rpos(y, n), z)
+
+
+def make_camera(name, shot, keys, topdown=False, fstop=8.0, focus=None):
+    """keys: list (frame, pos, target, lens[, roll_deg])."""
+    a, z = SHOT_RANGE[shot]
+    fr = np.arange(a, z + 1)
+    pos = hermite_path([(k[0], k[1]) for k in keys], fr)
+    tgt = hermite_path([(k[0], k[2]) for k in keys], fr)
+    lens = hermite_path([(k[0], [k[3]]) for k in keys], fr)[:, 0]
+    roll = hermite_path([(k[0], [k[4] if len(k) > 4 else 0.0]) for k in keys], fr)[:, 0]
+    cd = bpy.data.cameras.new(name)
+    cd.sensor_fit = "AUTO"; cd.sensor_width = 36.0
+    cd.clip_start = 0.08; cd.clip_end = 45000.0
+    cd.dof.use_dof = True; cd.dof.aperture_fstop = fstop; cd.dof.aperture_blades = 7
+    ob = new_obj(name, cd, "CAMERAS")
+    ob.rotation_mode = "XYZ"
+    rots = []
+    prev = None
+    for i in range(len(fr)):
+        if topdown:
+            e = Euler((0.0, 0.0, math.radians(roll[i])), "XYZ")
+        else:
+            d = Vector(tgt[i] - pos[i])
+            q = d.to_track_quat("-Z", "Y")
+            q = q @ Matrix.Rotation(math.radians(roll[i]), 4, "Z").to_quaternion()
+            e = q.to_euler("XYZ", prev) if prev is not None else q.to_euler("XYZ")
+        prev = e
+        rots.append(tuple(e))
+    keyframes(ob, "location", fr, pos)
+    keyframes(ob, "rotation_euler", fr, np.array(rots))
+    keyframes(cd, "lens", fr, lens)
+    if focus is None:
+        fd = np.linalg.norm(tgt - pos, axis=1)
+    else:
+        fd = np.array([focus(int(f), pos[i]) for i, f in enumerate(fr)])
+    keyframes(cd, "dof.focus_distance", fr, fd)
+    CAMS[shot] = ob
+    CAM_TRACKS[shot] = (fr, pos, tgt)
+    return ob
+
+
+def build_cameras():
+    G = {}
+    for b in BOATS:
+        G.setdefault(b.group, []).append(b)
+    hans = [b for b in BOATS if b.kind == "han"]
+    field = G["field"]
+    # ---------- SH1: aerial establishing + fast zoom xuống dòng sông lúc bình minh ----------
+    lure_c = np.mean([bpos(b, 150) for b in G["lure"]], 0)
+    make_camera("CAM_S1_AerialEstablishing", "SH1", [
+        (1, C(-2650, -1.9, 1500), C(-250, 0, 0), 24.0),
+        (70, C(-1450, -1.4, 620), C(250, 0, 0), 26.0),
+        (122, C(-60, -0.55, 165), P3(lure_c, 0), 31.0),
+        (150, C(250, -0.25, 62), P3(lure_c, 1.5), 36.0),
+    ], fstop=11.0)
+    # ---------- SH2: toàn cảnh đoàn thuyền Nam Hán vào cửa sông, lia ngang rồi hạ sát mặt nước ----------
+    lane_east = [b for b in hans if b.col1[0] > float(river_cx(b.col1[1])) + 30]
+    lead = max(lane_east, key=lambda b: b.col1[1])
+    lp = bpos(lead, 330); lh = bhead(lead, 330)
+    end_pos = lp + right(lh) * 24 - fwd(lh) * 34 + np.array([0, 0, 4.2])
+    make_camera("CAM_S2_FleetPanZoom", "SH2", [
+        (151, C(-3350, 1.8, 560), C(-3050, 0, 0), 28.0),
+        (245, C(-3000, 0.95, 160), C(-2760, 0, 0), 30.0),
+        (300, P3(lp + right(lh) * 60 - fwd(lh) * 110, 22), P3(lp + fwd(lh) * 120, 6), 31.0),
+        (330, end_pos, P3(lp + fwd(lh) * 260, 7), 32.0),
+    ], fstop=5.6, focus=lambda f, p: float(np.linalg.norm(bpos(lead, f) - p)))
+    # ---------- SH3: dưới mặt nước giữa bãi cọc -> trồi lên mặt sông lúc triều rút ----------
+    cand = [b for b in field if 120 <= b.final[1] <= 190]
+    hero = min(cand, key=lambda b: abs(b.final[0] - float(river_cx(b.final[1])))) if cand else field[0]
+    hx = float(hero.final[0]); yc = 100.0
+    bed = float(terrain_height(np.array([hx - 15]), np.array([yc]))[0])
+    zc = max(bed + 2.2, -3.6)
+    make_camera("CAM_S3_UnderwaterRise", "SH3", [
+        (331, P3((hx - 24, yc), zc), P3((hx - 6, yc + 16), zc + 1.6), 20.0),
+        (395, P3((hx - 15, yc), zc + 0.2), P3((hx + 2, yc + 15), zc + 2.4), 20.0),
+        (432, P3((hx - 10, yc - 1), W(432) - 2.2), P3((hx - 2, yc + 20), W(432) - 0.4), 21.0),
+        (458, P3((hx - 8, yc - 4), W(458) + 0.9), P3((hx, yc + 40), W(458) - 0.3), 24.0),
+        (500, P3((hx - 14, yc - 26), W(500) + 3.6), P3((hx, hero.final[1]), W(500) + 0.2), 28.0),
+        (540, P3((hx - 22, yc - 48), W(540) + 6.5), P3((hx, hero.final[1]), W(540) + 1.0), 32.0),
+    ], fstop=3.2, focus=lambda f, p: (7.0 if f < 440 else float(np.linalg.norm(bpos(hero, f) - p))))
+    # ---------- SH4a: orbit toàn cảnh chiến trường ----------
+    ctr = C(80, 0.0, 0.0)
+    keys = []
+    for i, f in enumerate((541, 570, 600)):
+        az = math.radians(150 - 13 * i)
+        keys.append((f, ctr + np.array([math.sin(az) * 540, math.cos(az) * 540, 235 - 8 * i]), ctr + np.array([0, -40, 0]), 30.0))
+    make_camera("CAM_S4a_Orbit", "SH4a", keys, fstop=11.0)
+    # ---------- SH4b: low-angle tracking sát mặt nước theo thuyền Việt xông lên ----------
+    eg = G["east"]
+
+    def clearance(b, f):
+        p = bpos(b, f)
+        return min(np.hypot(*(bpos(o, f)[:2] - p[:2])) for o in BOATS if o is not b)
+    hero_b = max(eg, key=lambda b: min(clearance(b, 601), clearance(b, 655)))
+    keys = []
+    for f, off_r, off_f, hgt in ((601, 13, -10, 1.7), (628, 12, -4, 1.5), (655, 11.5, 3, 1.4)):
+        p = bpos(hero_b, f); h = bhead(hero_b, f)
+        keys.append((f, p + right(h) * off_r + fwd(h) * off_f + np.array([0, 0, hgt]), p + fwd(h) * 26 + np.array([0, 0, 2.0]), 27.0, -2.0))
+    make_camera("CAM_S4b_LowTracking", "SH4b", keys, fstop=4.0,
+                focus=lambda f, p: float(np.linalg.norm(bpos(hero_b, f) - p)))
+    # ---------- SH4c: top-down vuông góc ----------
+    tc = C(85, 0.05, 0.0)
+    make_camera("CAM_S4c_TopDown", "SH4c", [
+        (656, tc + np.array([0, 0, 270]), tc, 24.0, -float(math.degrees(math.atan(float(river_dcx(85)))))),
+        (705, tc + np.array([6, 10, 222]), tc, 24.0, -float(math.degrees(math.atan(float(river_dcx(85))))) + 11),
+    ], topdown=True, fstop=16.0)
+    # ---------- SH4d: góc thấp cận cảnh lâu thuyền mắc cọc, thuyền Việt áp sát ----------
+    north = [b for b in field if b.final[1] > 120]
+    hh = max(north or field, key=lambda b: b.heel_max)
+    hp = bpos(hh, 740)
+    best = None
+    for az_deg in range(0, 360, 10):
+        az = math.radians(az_deg)
+        cam0 = hp + np.array([math.sin(az) * 46, math.cos(az) * 46, 0])
+        cam1 = hp + np.array([math.sin(az + 0.3) * 40, math.cos(az + 0.3) * 40, 0])
+        if not all(depth_ok(c[0], c[1], 740, -0.5) for c in (cam0, cam1)):
+            continue
+        sun_back = math.cos(az - math.radians(245 + 180))
+        cl = min(min(np.hypot(*(bpos(o, f)[:2] - c[:2])) for o in BOATS if o is not hh) for c, f in ((cam0, 706), (cam1, 780)))
+        sc_ = cl + 6 * sun_back
+        if cl > 9 and (best is None or sc_ > best[0]):
+            best = (sc_, az)
+    az = best[1] if best else math.radians(60)
+    make_camera("CAM_S4d_LowHero", "SH4d", [
+        (706, hp + np.array([math.sin(az) * 46, math.cos(az) * 46, W(706) + 1.6 - hp[2]]), hp + np.array([0, 0, 3.0]), 30.0, 1.5),
+        (780, hp + np.array([math.sin(az + 0.3) * 40, math.cos(az + 0.3) * 40, W(780) + 1.3 - hp[2]]), hp + np.array([0, 0, 3.5]), 33.0, -1.0),
+    ], fstop=2.8, focus=lambda f, p: float(np.linalg.norm(bpos(hh, f) - p)))
+    # ---------- SH5: pull-back lộ toàn bộ bản đồ, nắng chiều trên dòng sông ----------
+    c5 = C(60, 0.0, 0.0)
+    make_camera("CAM_S5_PullBack", "SH5", [
+        (781, c5 + np.array([60, -150, 38]), c5 + np.array([-10, 40, 0]), 26.0),
+        (835, c5 + np.array([240, -820, 470]), c5 + np.array([-150, 250, 0]), 25.0),
+        (900, c5 + np.array([620, -2250, 1650]), c5 + np.array([-520, 950, 0]), 24.0),
+    ], fstop=16.0)
+    OBJ["hero_ship"] = hero; OBJ["hh"] = hh
+    return CAMS
+
+
+# =============================================================================
+# 10. ÁNH SÁNG, BẦU TRỜI, KHÍ QUYỂN, SƯƠNG, KHÓI
+# =============================================================================
+# (shot, phương vị mặt trời theo la bàn, độ cao, màu nắng, cường độ, trời, sương, khí quyển, phơi sáng)
+LIGHT_PLAN = [
+    ("SH1", 96, 5.5, (1.0, 0.60, 0.36), 2.6, 0.30, 1.00, 0.00034, 0.25),
+    ("SH2", 104, 12.0, (1.0, 0.77, 0.56), 3.3, 0.30, 0.55, 0.00026, 0.05),
+    ("SH3", 128, 33.0, (1.0, 0.90, 0.80), 3.8, 0.28, 0.20, 0.00020, 0.0),
+    ("SH4a", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
+    ("SH4b", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
+    ("SH4c", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
+    ("SH4d", 246, 24.0, (1.0, 0.82, 0.64), 3.5, 0.28, 0.45, 0.00028, 0.0),
+    ("SH5", 292, 8.5, (1.0, 0.64, 0.36), 3.0, 0.32, 0.30, 0.00024, 0.15),
+]
+
+
+def sun_dir(az_deg, el_deg):
+    az, el = math.radians(az_deg), math.radians(el_deg)
+    return Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
+
+
+def build_lighting(sc):
+    ld = bpy.data.lights.new("Sun", "SUN")
+    ld.angle = math.radians(1.1)
+    sun = new_obj("Sun", ld, "LIGHTING")
+    sun.rotation_mode = "XYZ"
+    w = bpy.data.worlds.new("World_PhysicalSky")
+    sc.world = w
+    if w.node_tree is None:
+        w.use_nodes = True
+    w.node_tree.nodes.clear()
+    n = NT(w.node_tree)
+    sky = n.node("ShaderNodeTexSky", sky_type="MULTIPLE_SCATTERING")
+    sky.name = "Sky"
+    sky.sun_disc = False
+    sky.air_density = 1.0
+    sky.aerosol_density = 1.6
+    sky.ozone_density = 1.0
+    bg = n.node("ShaderNodeBackground"); bg.name = "BG"
+    n.link(sky.outputs[0], bg.inputs[0])
+    o = n.node("ShaderNodeOutputWorld"); n.link(bg.outputs[0], o.inputs[0])
+    fr = [SHOT_RANGE[s][0] for s, *_ in LIGHT_PLAN]
+    rots, cols, ens, sels, saz, sstr, exps, aer = [], [], [], [], [], [], [], []
+    for s, az, el, col, en, skys, mist, haze, ex in LIGHT_PLAN:
+        d = -sun_dir(az, el)
+        rots.append(tuple(d.to_track_quat("-Z", "Y").to_euler()))
+        cols.append(col); ens.append(en); sels.append(math.radians(el)); saz.append(math.radians(az))
+        sstr.append(skys); exps.append(ex); aer.append(2.6 if s == "SH1" else (1.9 if s == "SH5" else 1.4))
+    keyframes(sun, "rotation_euler", fr, np.array(rots), "CONSTANT")
+    keyframes(ld, "color", fr, np.array(cols), "CONSTANT")
+    keyframes(ld, "energy", fr, np.array(ens), "CONSTANT")
+    keyframes(w.node_tree, 'nodes["Sky"].sun_elevation', fr, np.array(sels), "CONSTANT")
+    keyframes(w.node_tree, 'nodes["Sky"].sun_rotation', fr, np.array(saz), "CONSTANT")
+    keyframes(w.node_tree, 'nodes["Sky"].aerosol_density', fr, np.array(aer), "CONSTANT")
+    keyframes(w.node_tree, 'nodes["BG"].inputs[1].default_value', fr, np.array(sstr), "CONSTANT")
+    keyframes(sc, "view_settings.exposure", fr, np.array(exps), "CONSTANT")
+    OBJ["sun"] = sun
+    return fr
+
+
+def build_atmosphere(fr):
+    # khí quyển (aerial perspective) — volume rất loãng giảm theo độ cao
+    mb = MB(); mb.box((0, -3000, 1100), (34000, 36000, 2240), 0)
+    hz = new_obj("Atmosphere_Haze", mb.to_mesh("HazeBox", [MATS["haze"]]), "ENVIRONMENT")
+    hz.visible_shadow = False
+    # sương mù sát mặt sông (bình minh dày, tan dần; khói chiến trận ở cảnh 4)
+    mb = MB(); mb.box((0, -1600, 28), (8000, 11000, 64), 0)
+    mi = new_obj("MorningMist_Volume", mb.to_mesh("MistBox", [MATS["mist"]]), "ENVIRONMENT")
+    mi.visible_shadow = False
+    nt_h = MATS["haze"].node_tree; nt_m = MATS["mist"].node_tree
+    keyframes(nt_h, 'nodes["HazeDensity"].outputs[0].default_value', fr, np.array([p[7] for p in LIGHT_PLAN]), "CONSTANT")
+    keyframes(nt_m, 'nodes["MistAmount"].outputs[0].default_value', fr, np.array([p[6] for p in LIGHT_PLAN]), "CONSTANT")
+    keyframes(nt_m, 'nodes["WaterZ"].outputs[0].default_value', FRAMES, water_level(FRAMES))
+
+
+def build_smoke():
+    """Cột khói volumetric bốc lên từ các lâu thuyền mắc cọc (không có hình ảnh thương tích)."""
+    field = [b for b in BOATS if b.group == "field"]
+    ctr = rpos(80, 0)
+    picks = sorted(field, key=lambda b: np.hypot(*(b.final - ctr)))[:4]
+    picks += [b for b in BOATS if b.group == "trail"][:1]
+    mb = MB()
+    bend = 0.55
+    pts = [(-1, -1, 0), (1 + bend, -1, 0), (1 + bend, 1, 0), (-1, 1, 0), (-1, -1, 1), (1 + bend, -1, 1), (1 + bend, 1, 1), (-1, 1, 1)]
+    b0 = mb.add_verts(pts)
+    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
+        mb.face([b0 + i for i in f], 0)
+    me = mb.to_mesh("SmokePlumeBox", [MATS["smoke"]])
+    wind = math.radians(200)   # khói trôi về hướng nam-tây nam
+    for i, b in enumerate(picks):
+        ob = new_obj(f"SmokePlume_{i}", me, "PARTICLES")
+        p = bpos(b, 700)
+        ob.location = (p[0], p[1], p[2] + 2.0)
+        ob.scale = (42 + 8 * i % 3, 42, 150 + 25 * (i % 2))
+        ob.rotation_euler = (0, 0, math.pi / 2 - wind)
+        ob["smoke"] = 0.0
+        keyframes(ob, '["smoke"]', [F_START, 540, 545, 600], [0, 0, 0.55, 1.0], "BEZIER")
+        ob.visible_shadow = True
+
+
+def build_particles(sc):
+    """Particle system: bọt nước bắn ở mũi thuyền Việt (cảnh 4–5) & bọt khi lâu thuyền va cọc."""
+    drop_me = MB(); drop_me.ico((0, 0, 0), 1.0, 0, subdiv=1)
+    drop = bpy.data.objects.new("SprayDrop", drop_me.to_mesh("SprayDropMesh", [MATS["spray"]]))
+    COLL["_PARTICLE_ASSETS"].objects.link(drop)
+
+    def pset(name, count, f0, f1, life, vel, rnd, size):
+        ps = bpy.data.particles.new(name)
+        ps.type = "EMITTER"; ps.count = count; ps.frame_start = f0; ps.frame_end = f1
+        ps.lifetime = life; ps.lifetime_random = 0.45
+        ps.emit_from = "FACE"; ps.use_emit_random = True
+        ps.normal_factor = vel; ps.factor_random = rnd
+        ps.object_factor = 0.35
+        ps.physics_type = "NEWTON"; ps.mass = 0.05
+        ps.render_type = "OBJECT"; ps.instance_object = drop
+        ps.particle_size = size; ps.size_random = 0.7
+        ps.use_rotations = True; ps.rotation_factor_random = 1.0
+        ps.effector_weights.gravity = 1.0
+        return ps
+    ps_viet = pset("PS_BowSpray", 900, 541, 900, 16, 2.4, 1.4, 0.06)
+    ps_han = pset("PS_StakeImpact", 320, 432, 505, 22, 3.2, 1.8, 0.09)
+    em_me = MB()
+    for sy in (1, -1):
+        b = em_me.add_verts([(0, sy * 0.3, 0.05), (1.2, sy * 0.3, 0.05), (1.2, sy * 0.9, 0.35), (0, sy * 0.9, 0.35)])
+        em_me.face((b, b + 1, b + 2, b + 3) if sy > 0 else (b + 3, b + 2, b + 1, b), 0)
+    em_mesh = em_me.to_mesh("SprayEmitterMesh", [MATS["spray"]])
+    n = 0
+    for b in BOATS:
+        if b.kind == "viet":
+            ps = ps_viet; x = b.L / 2 - 2.5
+        elif b.group == "field" and b.stuck_tip is not None:
+            ps = ps_han; x = b.L / 2 - 4
+        else:
+            continue
+        e = new_obj(f"{b.name}_SprayEmitter", em_mesh, "PARTICLES")
+        e.parent = b.obj; e.location = (x, 0, 0)
+        if b.kind == "han":
+            e.scale = (3, 3, 2)
+        e.show_instancer_for_render = False
+        e.show_instancer_for_viewport = False
+        mod = e.modifiers.new("Spray", "PARTICLE_SYSTEM")
+        mod.particle_system.settings = ps
+        mod.particle_system.seed = n
+        n += 1
+    log(f"Particle emitters: {n}")
+
+
+# =============================================================================
+# 11. CHỮ TRÊN MÀN HÌNH (scene overlay riêng, không bị DOF/sương ảnh hưởng)
+# =============================================================================
+TEXT_INFO = []
+
+
+def font_path(name):
+    p = os.path.join(ROOT, "assets", "fonts", name)
+    return p if os.path.exists(p) else os.path.join("/usr/share/fonts/truetype/noto", name)
+
+
+def build_text_scene(main):
+    ts = bpy.data.scenes.new("TEXT_OVERLAY")
+    ts.render.engine = "CYCLES"
+    ts.cycles.device = "CPU"
+    ts.cycles.samples = 12
+    ts.cycles.use_denoising = False
+    ts.cycles.use_adaptive_sampling = False
+    ts.render.film_transparent = True
+    ts.render.resolution_x, ts.render.resolution_y = RES_X, RES_Y
+    ts.render.resolution_percentage = Q["pct"]
+    ts.frame_start, ts.frame_end = F_START, F_END
+    ts.render.fps = FPS
+    ts.view_settings.view_transform = "Standard"
+    ts.collection.children.link(COLL["TEXT"])
+    cd = bpy.data.cameras.new("CAM_TextOverlay")
+    cd.type = "ORTHO"; cd.ortho_scale = 16.0; cd.sensor_fit = "AUTO"
+    cam = new_obj("CAM_TextOverlay", cd, "TEXT")
+    cam.location = (0, 0, 10)
+    ts.camera = cam
+    fonts = {k: bpy.data.fonts.load(font_path(v)) for k, v in
+             (("title", "NotoSerifDisplay-Bold.ttf"), ("body", "NotoSerif-Regular.ttf"), ("bodyb", "NotoSerif-Bold.ttf"))}
+
+    def sec(s):
+        return 1 + s * FPS
+
+    FIT = []
+
+    def text(name, body, font, y, width, mat, t_in, t_out, size=1.0, spacing=1.0, max_size=None, drift=0.12):
+        cu = bpy.data.curves.new(name, "FONT")
+        cu.body = body; cu.font = fonts[font]
+        cu.align_x = "CENTER"; cu.align_y = "CENTER"
+        cu.size = size; cu.space_character = spacing
+        ob = new_obj(name, cu, "TEXT")
+        ob.data.materials.append(MATS[mat])
+        ts.view_layers[0].update()
+        dims = ob.dimensions
+        if dims.x > 0:
+            s = width / dims.x
+            if max_size:
+                s = min(s, max_size / size)
+            cu.size = size * s
+        FIT.append((ob, width, max_size))
+        ob["fade"] = 0.0
+        a0, a1 = t_in; b0, b1 = t_out
+        keyframes(ob, '["fade"]', [sec(a0), sec(a1), sec(b0), sec(b1)], [0, 1, 1, 0], "BEZIER")
+        keyframes(ob, "location", [sec(a0), sec(b1)], [(0, y - drift, 0), (0, y + drift, 0)], "LINEAR")
+        TEXT_INFO.append((ob, t_in, t_out))
+        return ob
+
+    def rule(name, y, width, t_in, t_out):
+        mb = MB(); mb.box((0, 0, 0), (width, 0.028, 0.01), 0)
+        ob = new_obj(name, mb.to_mesh(name + "Mesh", [MATS["title"]]), "TEXT")
+        ob.location = (0, y, 0)
+        ob["fade"] = 0.0
+        keyframes(ob, '["fade"]', [sec(t_in[0]), sec(t_in[1]), sec(t_out[0]), sec(t_out[1])], [0, 1, 1, 0], "BEZIER")
+        keyframes(ob, "scale", [sec(t_in[0]), sec(t_in[1] + 0.6)], [(0.2, 1, 1), (1, 1, 1)], "BEZIER")
+    # Cảnh 1
+    text("TXT_S1_Title", "BẠCH ĐẰNG", "title", 3.3, 6.9, "title", (0.9, 1.8), (4.15, 4.85), spacing=1.12)
+    rule("TXT_S1_Rule", 2.35, 2.6, (1.3, 2.0), (4.15, 4.85))
+    text("TXT_S1_Year", "–  NĂM 938  –", "bodyb", 1.75, 3.9, "ivory", (1.3, 2.1), (4.15, 4.85), spacing=1.25)
+    text("TXT_S1_Note", "Mô phỏng minh họa 3D", "body", 1.05, 2.9, "ivory", (1.8, 2.5), (4.0, 4.7))
+    # Cảnh 3: lưu ý lịch sử
+    text("TXT_S3_Disclaimer1", "MÔ PHỎNG MINH HỌA", "bodyb", -3.55, 3.6, "ivory", (12.0, 12.6), (16.9, 17.6), spacing=1.2)
+    text("TXT_S3_Disclaimer2", "Vị trí chính xác của bãi cọc năm 938", "body", -4.15, 6.3, "ivory", (12.2, 12.8), (16.9, 17.6))
+    text("TXT_S3_Disclaimer3", "chưa được khảo cổ học xác định", "body", -4.7, 5.4, "ivory", (12.2, 12.8), (16.9, 17.6))
+    # Cảnh 5: tiêu đề kết
+    text("TXT_S5_Title1", "CHIẾN THẮNG", "title", 4.05, 5.9, "title", (26.5, 27.3), (29.6, 30.2), spacing=1.1)
+    text("TXT_S5_Title2", "BẠCH ĐẰNG 938", "title", 2.75, 7.4, "title", (26.75, 27.55), (29.6, 30.2), spacing=1.08)
+    rule("TXT_S5_Rule", 1.85, 3.0, (27.2, 27.9), (29.6, 30.2))
+    text("TXT_S5_Sub1", "NGÔ QUYỀN", "bodyb", 1.2, 3.5, "ivory", (27.5, 28.2), (29.6, 30.2), spacing=1.25)
+    text("TXT_S5_Sub2", "MỞ RA KỶ NGUYÊN ĐỘC LẬP", "body", 0.5, 6.6, "ivory", (27.7, 28.4), (29.6, 30.2), spacing=1.12)
+    # fit lại bề rộng sau khi depsgraph đã đánh giá hết các khối chữ
+    for _ in range(3):
+        ts.view_layers[0].update()
+        bpy.context.evaluated_depsgraph_get().update()
+        for ob, width, max_size in FIT:
+            dx = ob.dimensions.x
+            if dx <= 1e-4:
+                continue
+            new_size = ob.data.size * width / dx
+            if max_size:
+                new_size = min(new_size, max_size)
+            ob.data.size = new_size
+    return ts
+
+
+# =============================================================================
+# 12. COMPOSITOR (bloom, grading điện ảnh, lens, vignette, chữ + bóng đổ)
+# =============================================================================
+def build_compositor(sc, ts):
+    ng = bpy.data.node_groups.new("Compositing_BachDang938", "CompositorNodeTree")
+    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    sc.compositing_node_group = ng
+    n = NT(ng)
+    rl = n.node("CompositorNodeRLayers"); rl.scene = sc
+    gl = n.node("CompositorNodeGlare")
+    gl.inputs["Type"].default_value = "Bloom"; gl.inputs["Quality"].default_value = "Medium"
+    gl.inputs["Threshold"].default_value = 1.1; gl.inputs["Strength"].default_value = 0.22; gl.inputs["Size"].default_value = 0.55
+    n.link(rl.outputs["Image"], gl.inputs["Image"])
+    cb = n.node("CompositorNodeColorBalance")
+    cb.inputs["Type"].default_value = "Lift/Gamma/Gain"
+    cb.inputs[4].default_value = (0.97, 1.0, 1.035, 1)     # bóng tối hơi lạnh (teal)
+    cb.inputs[6].default_value = (1.0, 0.995, 0.975, 1)
+    cb.inputs[8].default_value = (1.04, 1.0, 0.94, 1)      # vùng sáng ấm
+    n.link(gl.outputs["Image"], cb.inputs["Image"])
+    hs = n.node("CompositorNodeHueSat"); hs.inputs["Saturation"].default_value = 0.9
+    n.link(cb.outputs[0], hs.inputs["Image"])
+    lens = n.node("CompositorNodeLensdist")
+    lens.inputs["Distortion"].default_value = -0.008; lens.inputs["Dispersion"].default_value = 0.006
+    n.link(hs.outputs[0], lens.inputs["Image"])
+    em = n.node("CompositorNodeEllipseMask")
+    em.inputs["Operation"].default_value = "Add"
+    em.inputs["Mask"].default_value = 0.0; em.inputs["Value"].default_value = 1.0
+    em.inputs["Position"].default_value = (0.5, 0.5); em.inputs["Size"].default_value = (0.95, 0.85)
+    bl = n.node("CompositorNodeBlur"); bl.inputs["Type"].default_value = "Fast Gaussian"
+    bl.inputs["Size"].default_value = (260, 260)
+    n.link(em.outputs[0], bl.inputs["Image"])
+    vig = n.math("ADD", n.math("MULTIPLY", bl.outputs[0], 0.4), 0.6)
+    mult = n.mixc(1.0, lens.outputs[0], vig, "MULTIPLY")
+    # chữ + bóng đổ mềm
+    rt = n.node("CompositorNodeRLayers"); rt.scene = ts
+    sb = n.node("CompositorNodeBlur"); sb.inputs["Type"].default_value = "Fast Gaussian"
+    sb.inputs["Size"].default_value = (18, 18)
+    n.link(rt.outputs["Alpha"], sb.inputs["Image"])
+    shade = n.math("SUBTRACT", 1.0, n.math("MULTIPLY", sb.outputs[0], 0.55))
+    shaded = n.mixc(1.0, mult, shade, "MULTIPLY")
+    ao = n.node("CompositorNodeAlphaOver")
+    n.link(shaded, ao.inputs["Background"]); n.link(rt.outputs["Image"], ao.inputs["Foreground"])
+    go = n.node("NodeGroupOutput")
+    n.link(ao.outputs[0], go.inputs[0])
+
+
+# =============================================================================
+# 13. RENDER SETTINGS, MARKERS, THỜI GIAN SHADER
+# =============================================================================
+def setup_render(sc):
+    r = sc.render
+    r.engine = "CYCLES"
+    c = sc.cycles
+    c.device = "CPU"
+    c.samples = Q["samples"]; c.use_adaptive_sampling = True
+    c.adaptive_threshold = Q["thresh"]; c.adaptive_min_samples = Q["min_samples"]
+    c.use_denoising = True
+    try:
+        c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+        c.denoising_prefilter = "ACCURATE"; c.denoising_quality = "HIGH"
+    except Exception as e:
+        log("denoise cfg:", e)
+    c.use_animated_seed = True
+    c.max_bounces = 6; c.diffuse_bounces = 2; c.glossy_bounces = 2; c.transmission_bounces = 2
+    c.volume_bounces = 0; c.transparent_max_bounces = 16
+    c.caustics_reflective = False; c.caustics_refractive = False; c.blur_glossy = 1.0
+    c.sample_clamp_indirect = 6.0
+    c.volume_max_steps = 256
+    r.use_persistent_data = True
+    r.resolution_x, r.resolution_y = RES_X, RES_Y
+    r.resolution_percentage = Q["pct"]
+    r.fps = FPS
+    sc.frame_start, sc.frame_end = F_START, F_END
+    r.use_motion_blur = Q["mblur"]
+    r.motion_blur_shutter = 0.42
+    r.motion_blur_position = "START"
+    r.use_compositing = True
+    r.image_settings.file_format = "PNG"
+    r.image_settings.color_mode = "RGB"
+    r.image_settings.color_depth = "8"
+    r.image_settings.compression = 15
+    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "AgX - Medium High Contrast"
+    # markers chuyển camera
+    for name, a, b in SHOTS:
+        m = sc.timeline_markers.new(name, frame=a)
+        m.camera = CAMS[name]
+    sc.camera = CAMS["SH1"]
+
+
+def key_time_nodes():
+    for tree, nm in TIME_NODES:
+        fcs = keyframes(tree, f'nodes["{nm}"].outputs[0].default_value', [F_START, F_END], [0.0, (F_END - F_START) / FPS], "LINEAR")
+        for fc in fcs:
+            fc.extrapolation = "LINEAR"
+
+
+# =============================================================================
+# 14. KIỂM SOÁT CHẤT LƯỢNG TỰ ĐỘNG
+# =============================================================================
+def run_qa():
+    rep = {"camera": {}, "boats": {}, "text": []}
+    under_ok = ("SH3", 331, 457)
+    for shot, (fr, pos, tgt) in CAM_TRACKS.items():
+        th = terrain_height(pos[:, 0], pos[:, 1])
+        wl = water_level(fr)
+        clear_t = pos[:, 2] - th
+        above_w = pos[:, 2] - wl
+        issues = []
+        for i, f in enumerate(fr):
+            planned_under = shot == under_ok[0] and f <= under_ok[2]
+            if clear_t[i] < 1.0:
+                issues.append(f"f{f}: camera cách địa hình {clear_t[i]:.2f} m")
+            if not planned_under and 0 > above_w[i]:
+                issues.append(f"f{f}: camera dưới mặt nước ngoài kế hoạch ({above_w[i]:.2f} m)")
+            if not planned_under and 0 <= above_w[i] < 0.6:
+                issues.append(f"f{f}: camera quá sát mặt nước ({above_w[i]:.2f} m)")
+            if planned_under:
+                d = np.min(np.hypot(STAKES[:, 0] - pos[i, 0], STAKES[:, 1] - pos[i, 1]))
+                if d < 1.5:
+                    issues.append(f"f{f}: camera gần cọc {d:.2f} m")
+        mind = 1e9; who = None
+        for b in BOATS:
+            for i in range(0, len(fr), 2):
+                f = fr[i]
+                bp = bpos(b, f); h = bhead(b, f)
+                rel = pos[i] - bp
+                along = rel[0] * math.cos(h) + rel[1] * math.sin(h)
+                across = -rel[0] * math.sin(h) + rel[1] * math.cos(h)
+                dx = max(abs(along) - b.L / 2, 0); dy = max(abs(across) - b.B / 2, 0)
+                dz = max(rel[2] - (2.5 if b.kind == "viet" else 14.0), 0) if rel[2] > 0 else max(-rel[2] - b.draft, 0)
+                dd = math.sqrt(dx * dx + dy * dy + dz * dz)
+                if dd < mind:
+                    mind, who = dd, (b.name, int(f))
+        if mind < 3.0:
+            issues.append(f"camera quá gần {who}: {mind:.2f} m")
+        rep["camera"][shot] = {"min_terrain_clearance": round(float(clear_t.min()), 2),
+                               "min_boat_clearance": round(float(mind), 2), "issues": issues[:12], "n_issues": len(issues)}
+    # va chạm giữa các thuyền
+    over = []
+    for j in range(0, len(FRAMES), 6):
+        f = FRAMES[j]
+        P = np.array([b.track[j, :2] for b in BOATS]); H = np.array([b.track[j, 5] for b in BOATS])
+        for a in range(len(BOATS)):
+            for c in range(a + 1, len(BOATS)):
+                ba, bc = BOATS[a], BOATS[c]
+                d = np.hypot(*(P[a] - P[c]))
+                if d > (ba.L + bc.L) / 2:
+                    continue
+                # kiểm tra chính xác bằng các điểm mẫu dọc trục thuyền
+                sa = [P[a] + fwd(H[a])[:2] * t for t in np.linspace(-ba.L / 2 + ba.B / 2, ba.L / 2 - ba.B / 2, 5)]
+                sc_ = [P[c] + fwd(H[c])[:2] * t for t in np.linspace(-bc.L / 2 + bc.B / 2, bc.L / 2 - bc.B / 2, 5)]
+                dm = min(np.hypot(*(p - q)) for p in sa for q in sc_)
+                if dm < (ba.B + bc.B) / 2 * 0.9:
+                    over.append((int(f), ba.name, bc.name, round(float(dm), 2)))
+    rep["boats"]["overlaps"] = over[:400]
+    rep["boats"]["n_overlaps"] = len(over)
+    # chữ trong vùng an toàn khung 9:16 (khung ortho rộng 9, cao 16)
+    for ob, tin, tout in TEXT_INFO:
+        bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+        xs = [v.x for v in bb]; ys = [v.y for v in bb]
+        ok = min(xs) > -4.5 * 0.9 and max(xs) < 4.5 * 0.9 and min(ys) > -8 * 0.8 and max(ys) < 8 * 0.9
+        rep["text"].append({"name": ob.name, "x": [round(min(xs), 2), round(max(xs), 2)], "y": [round(min(ys), 2), round(max(ys), 2)],
+                            "safe": bool(ok)})
+    os.makedirs(os.path.join(ROOT, "render"), exist_ok=True)
+    with open(os.path.join(ROOT, "render", "qa_report.json"), "w", encoding="utf-8") as fh:
+        json.dump(rep, fh, ensure_ascii=False, indent=1)
+    for shot, r in rep["camera"].items():
+        log(f"QA {shot}: địa hình≥{r['min_terrain_clearance']} m, thuyền≥{r['min_boat_clearance']} m, lỗi={r['n_issues']}"
+            + (f" {r['issues'][:3]}" if r["n_issues"] else ""))
+    log(f"QA thuyền chồng lấn: {len(over)}" + (f" ví dụ {over[:4]}" if over else ""))
+    bad = [t for t in rep["text"] if not t["safe"]]
+    log(f"QA chữ: {len(rep['text'])} khối, ngoài vùng an toàn: {[t['name'] for t in bad]}")
+    return rep
+
+
+# =============================================================================
+# 15. MAIN
+# =============================================================================
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.name = "BachDang938"
+    make_collections(sc)
+    log("Vật liệu…"); build_materials()
+    log("Địa hình…"); build_terrain()
+    hm = build_heightmaps(); MATS["water"] = mat_water(hm)
+    log("Mặt nước & thủy triều…"); build_water()
+    build_stakes(); build_karst()
+    log("Thực vật…"); build_vegetation()
+    log("Hạm đội…")
+    flags = build_fleets(); compute_tracks(); instantiate_boats(*flags)
+    log("Ánh sáng & khí quyển…")
+    fr = build_lighting(sc); build_atmosphere(fr); build_smoke(); build_particles(sc)
+    log("Camera…"); build_cameras()
+    ts = build_text_scene(sc); build_compositor(sc, ts)
+    setup_render(sc); key_time_nodes()
+    vl = sc.view_layers[0]
+    for nm in ("TEXT", "_VEG_ASSETS", "_PARTICLE_ASSETS"):
+        lc = layer_coll(vl, nm)
+        if lc:
+            lc.exclude = True
+    run_qa()
+    if not ARGS.no_bake:
+        log("Bake particles…")
+        try:
+            with bpy.context.temp_override(scene=sc):
+                bpy.ops.ptcache.bake_all(bake=True)
+        except Exception as e:
+            log("  bake lỗi:", e)
+    sc.frame_set(1)
+    if not ARGS.no_save:
+        bpy.ops.wm.save_as_mainfile(filepath=ARGS.save, compress=True)
+        log("Đã lưu", ARGS.save)
+    if ARGS.stills:
+        os.makedirs(ARGS.out, exist_ok=True)
+        for f in [int(x) for x in ARGS.stills.split(",") if x.strip()]:
+            sc.frame_set(f)
+            sc.camera = CAMS[shot_of(f)[0]]
+            sc.render.filepath = os.path.join(ARGS.out, f"still_{f:04d}.png")
+            t = time.time()
+            bpy.ops.render.render(write_still=True)
+            log(f"still {f} ({shot_of(f)[0]}) {time.time() - t:.1f}s")
+    if ARGS.render:
+        a, b = (ARGS.frames or f"{F_START}-{F_END}").split("-")
+        sc.frame_start, sc.frame_end = int(a), int(b)
+        os.makedirs(ARGS.out, exist_ok=True)
+        sc.render.filepath = os.path.join(ARGS.out, "frame_")
+        sc.render.use_overwrite = False
+        sc.render.use_placeholder = True
+        bpy.ops.render.render(animation=True)
+    log("Xong.")
+
+
+if __name__ == "__main__":
+    main()
