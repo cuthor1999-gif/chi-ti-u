@@ -1,0 +1,47 @@
+name: Auto narration from ChatGPT request
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  render:
+    if: ${{ github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, '[VOICE] ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Extract narration from GitHub issue
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          body = os.environ.get("ISSUE_BODY", "").strip()
+          if not body or len(body) > 4096:
+              raise SystemExit("Narration must be between 1 and 4096 characters.")
+          Path("narration-input.txt").write_text(body, encoding="utf-8")
+          PY
+      - name: Generate narration and MP4
+        env:
+          SAYDI_API_KEY: ${{ secrets.SAYDI_API_KEY }}
+        run: |
+          python make_video.py --text "$(cat narration-input.txt)" --voice vi-adam --subtitles
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saydi-voice-issue-${{ github.event.issue.number }}
+          path: output/
+          retention-days: 7
