@@ -1,0 +1,52 @@
+name: Make narrated video (SaydiVoice Adam)
+
+on:
+  workflow_dispatch:
+    inputs:
+      narration:
+        description: 'Vietnamese narration text (up to 4096 characters)'
+        required: true
+        type: string
+      voice_id:
+        description: 'SaydiVoice voice ID'
+        required: true
+        default: 'vi-adam'
+        type: string
+      burn_subtitles:
+        description: 'Burn subtitles onto MP4'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install --disable-pip-version-check requests==2.32.3
+      - name: Generate narration and MP4
+        env:
+          SAYDI_API_KEY: ${{ secrets.SAYDI_API_KEY }}
+          NARRATION: ${{ inputs.narration }}
+          VOICE_ID: ${{ inputs.voice_id }}
+          BURN_SUBTITLES: ${{ inputs.burn_subtitles }}
+        run: |
+          args=(--text "$NARRATION" --voice "$VOICE_ID")
+          if [[ "$BURN_SUBTITLES" == "true" ]]; then args+=(--subtitles); fi
+          python make_video.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saydi-adam-video
+          path: output/
+          retention-days: 7
